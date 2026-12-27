@@ -26,6 +26,8 @@ import cn.yunqimc.sentinel.client.EvasionTelemetryEvent;
 import cn.yunqimc.sentinel.client.FederationClient;
 import cn.yunqimc.sentinel.client.FederationClientConfig;
 import cn.yunqimc.sentinel.client.HubHealth;
+import cn.yunqimc.sentinel.client.OfficialIntelClient;
+import cn.yunqimc.sentinel.client.OfficialIntelConfig;
 import cn.yunqimc.sentinel.client.RegistrationResult;
 import cn.yunqimc.sentinel.client.SthVerificationResult;
 import cn.yunqimc.sentinel.client.SubmissionReceipt;
@@ -190,6 +192,7 @@ public final class SentinelPluginRuntime {
     private volatile Ed25519KeyManager.LoadedKeyPair serverIdentity;
     private volatile ForensicEngine forensicEngine;
     private volatile IpIntelService ipIntelService;
+    private volatile OfficialIntelClient officialIntelClient;
     private volatile FederationClient federationClient;
     private volatile AnomalyShieldService anomalyShield;
     private volatile UpdateChecker updateChecker;
@@ -254,6 +257,14 @@ public final class SentinelPluginRuntime {
         rebuildFederationClient(this.config);
         this.guiManager = new SentinelGuiManager(this);
 
+        // Load locally cached verified official risk intel synchronously (~2ms, zero network I/O)
+        // so protection is active immediately even if the server boots completely offline.
+        OfficialIntelClient intel = this.officialIntelClient;
+        if (intel != null && this.config.effectiveOfficialIntelEnabled()) {
+            intel.loadCachedFeed();
+            logOfficialIntelFirstNoticeIfNeeded(this.config);
+        }
+
         // Load lightweight offline IPDB seed + cache synchronously (~10ms) so pre-login protection
         // is 100% active before the very first player can connect; network feed refresh runs async!
         initIpIntelSeedSyncAndScheduleRefresh();
@@ -268,6 +279,7 @@ public final class SentinelPluginRuntime {
                     "YunqiSentinel v" + scheduler.pluginVersion()
                             + " ready on " + scheduler.platformName()
                             + " | Node=" + serverIdentity.keyId()
+                            + " | OfficialIntel=" + (config.effectiveOfficialIntelEnabled() ? "ON(SIGNED-PULL-ONLY)" : "OFF")
                             + " | Consent=" + config.federation().effectiveConsentTier().name()
                             + " | EmergencyBrake=" + (config.emergencyBrake().enabled() ? "ENABLED(EXPERIMENTAL)" : "DISABLED(SAFE)")
             );
@@ -399,7 +411,10 @@ public final class SentinelPluginRuntime {
         long syncPeriodMs = Math.max(15L, config.federation().syncIntervalSeconds()) * 1000L;
         scheduler.runAsyncRepeating(this::runFederationSyncTick, 10_000L, syncPeriodMs);
 
-        // 4. Periodic in-memory TTL eviction for pre-login caches, anomaly windows, and cooldowns
+        // 4. Official signed risk intelligence pull-only sync loop (non-blocking, backoff-protected)
+        scheduler.runAsyncRepeating(this::runOfficialIntelSyncTick, 5_000L, 30_000L);
+
+        // 5. Periodic in-memory TTL eviction for pre-login caches, anomaly windows, and cooldowns
         scheduler.runAsyncRepeating(() -> {
             if (shuttingDown.get()) return;
             evictStalePreLoginCaches();
@@ -409,6 +424,59 @@ public final class SentinelPluginRuntime {
                 shield.evictStaleWindows();
             }
         }, 120_000L, 120_000L);
+    }
+
+    private void runOfficialIntelSyncTick() {
+        if (shuttingDown.get()) {
+            return;
+        }
+        SentinelConfig cfg = this.config;
+        OfficialIntelClient intel = this.officialIntelClient;
+        if (intel == null || !cfg.effectiveOfficialIntelEnabled()) {
+            return;
+        }
+        if (!intel.shouldAttemptSyncNow()) {
+            return;
+        }
+        OfficialIntelClient.SyncResult res = intel.syncNow();
+        if (res.status() == OfficialIntelClient.SyncStatus.EQUIVOCATION_DETECTED) {
+            Component alert = messages.error(
+                    "<bold>安全警报！官方情报源透明度日志分叉/篡改 (STH Equivocation): <msg></bold>",
+                    "<bold>CRITICAL SECURITY ALERT! Official intel transparency log equivocation detected: <msg></bold>",
+                    Messages.unparsed("msg", res.message())
+            );
+            scheduler.broadcastStaffComponent(alert);
+        } else if (res.status() == OfficialIntelClient.SyncStatus.UPDATED) {
+            plugin.getLogger().info("Official signed risk intel synced: " + res.message());
+        }
+    }
+
+    private void logOfficialIntelFirstNoticeIfNeeded(SentinelConfig cfg) {
+        if (!cfg.effectiveOfficialIntelEnabled()) {
+            return;
+        }
+        if (localStore.markOfficialIntelConsoleNoticeShownIfFirst()) {
+            String url = cfg.officialIntel().hubUrl();
+            if (cfg.isChinese()) {
+                plugin.getLogger().info("======================================================================");
+                plugin.getLogger().info("[云栖哨兵 首次告知] 已开箱启用官方签名风险情报接收 (只读拉取模式)");
+                plugin.getLogger().info("  情报源: " + url + " (无需邀请码，不内置任何秘密)");
+                plugin.getLogger().info("  隐私承诺: 不默认上传任何玩家 UUID/IP/聊天或服务器数据；登录查询 100% 本地内存完成。");
+                plugin.getLogger().info("  证据上报: 默认关闭 (TIER_0_LOCAL_ONLY)，仅在服主执行 /ys join 或明确同意后启用。");
+                plugin.getLogger().info("  关闭方式: /ys intel off 或在 config.yml 设置 official-intel.enabled: false");
+                plugin.getLogger().info("  透明审计: 出站 GET 请求记录于 plugins/YunqiSentinel/egress-audit.jsonl");
+                plugin.getLogger().info("======================================================================");
+            } else {
+                plugin.getLogger().info("======================================================================");
+                plugin.getLogger().info("[YunqiSentinel First-Run Notice] Official signed risk intel enabled (pull-only)");
+                plugin.getLogger().info("  Source : " + url + " (no invite code, no embedded secrets)");
+                plugin.getLogger().info("  Privacy: ZERO player UUIDs, IPs, chat, or server data uploaded; login checks run 100% locally in RAM.");
+                plugin.getLogger().info("  Uploads: Evidence reporting is OFF by default (TIER_0_LOCAL_ONLY) until explicit owner consent (/ys join).");
+                plugin.getLogger().info("  Opt-Out: Run '/ys intel off' or set 'official-intel.enabled: false' in config.yml");
+                plugin.getLogger().info("  Audit  : All outbound GETs are logged in plugins/YunqiSentinel/egress-audit.jsonl");
+                plugin.getLogger().info("======================================================================");
+            }
+        }
     }
 
     private void runFederationSyncTick() {
@@ -500,6 +568,9 @@ public final class SentinelPluginRuntime {
         if (federationClient != null) {
             federationClient.close();
         }
+        if (officialIntelClient != null) {
+            officialIntelClient.close();
+        }
         if (ipIntelService != null) {
             ipIntelService.close();
         }
@@ -538,6 +609,23 @@ public final class SentinelPluginRuntime {
         this.federationClient = new FederationClient(clientCfg, serverIdentity, dataDir);
         if (old != null) {
             old.close();
+        }
+
+        OfficialIntelClient oldIntel = this.officialIntelClient;
+        OfficialIntelConfig intelCfg = cfg.toOfficialIntelConfig();
+        OfficialIntelClient nextIntel = new OfficialIntelClient(
+                intelCfg,
+                dataDir,
+                this.federationClient.egressLogger(),
+                new cn.yunqimc.sentinel.client.SthPinStore(dataDir, OfficialIntelClient.STH_PIN_FILE_NAME),
+                Clock.systemUTC()
+        );
+        if (intelCfg.enabled()) {
+            nextIntel.loadCachedFeed();
+        }
+        this.officialIntelClient = nextIntel;
+        if (oldIntel != null) {
+            oldIntel.close();
         }
     }
 
@@ -1042,20 +1130,45 @@ public final class SentinelPluginRuntime {
         List<CleanPlaytimeRecord> playtime = localStore.getCleanPlaytime(identity);
         RiskProfile localProfile = riskScoringEngine.evaluate(identity, localIncidents, playtime, 0.0, now);
 
-        RiskProfile hubProfile = null;
-        FederationClient client = this.federationClient;
-        if (client != null && identity.isFederatable() && config.federation().effectiveConsentTier().allowsRead()) {
-            hubProfile = client.lookupPlayerRisk(identity).orElse(null);
+        RiskProfile externalProfile = null;
+        String externalSource = "FEDERATED";
+
+        // 1. O(1) zero-egress RAM lookup from verified official signed intel feed (never blocks login!)
+        OfficialIntelClient intel = this.officialIntelClient;
+        if (intel != null && identity.isFederatable() && config.effectiveOfficialIntelEnabled()) {
+            externalProfile = intel.lookupRiskProfile(identity).orElse(null);
+            if (externalProfile != null) {
+                externalSource = "OFFICIAL_INTEL(SIGNED)";
+            }
         }
 
-        MergedRisk merged = mergeRiskProfiles(localProfile, hubProfile);
+        // 2. Live Federation Hub lookup ONLY when explicitly joined & ConsentTier >= TIER_1_READ_ONLY
+        FederationClient client = this.federationClient;
+        if (client != null && identity.isFederatable() && config.federation().effectiveConsentTier().allowsRead()) {
+            RiskProfile hubProfile = client.lookupPlayerRisk(identity).orElse(null);
+            if (hubProfile != null) {
+                if (externalProfile == null
+                        || hubProfile.wantedLevel().level() > externalProfile.wantedLevel().level()
+                        || (hubProfile.wantedLevel().level() == externalProfile.wantedLevel().level()
+                        && hubProfile.dynamicRisk() >= externalProfile.dynamicRisk())) {
+                    externalProfile = hubProfile;
+                    externalSource = "FEDERATED";
+                }
+            }
+        }
+
+        MergedRisk merged = mergeRiskProfiles(localProfile, externalProfile);
+        String sourceTag = "FEDERATED".equals(merged.sourceTag()) ? externalSource
+                : ("HYBRID(LOCAL+HUB)".equals(merged.sourceTag()) && "OFFICIAL_INTEL(SIGNED)".equals(externalSource)
+                        ? "HYBRID(LOCAL+OFFICIAL_INTEL)"
+                        : merged.sourceTag());
         RiskProfile effective = merged.profile();
         boolean quarantined = localStore.activeQuarantine(identity.uuid()).isPresent();
         EnforcementAction action = config.actionFor(effective.wantedLevel());
         List<PunishmentSyncEvent> foreignPunishments = localStore.findActiveForeignPunishments(
                 identity.canonicalKey(), serverKeyId()
         );
-        return new EvaluatedRiskResult(effective, merged.sourceTag(), action, quarantined, foreignPunishments);
+        return new EvaluatedRiskResult(effective, sourceTag, action, quarantined, foreignPunishments);
     }
 
     /**
@@ -1181,6 +1294,18 @@ public final class SentinelPluginRuntime {
 
         final IpRiskVerdict finalIp = ipVerdict;
         final RiskProfile finalRisk = preRisk;
+
+        // One-time transparent first-run notice to the first joining owner/admin when official intel is active
+        if (config.effectiveOfficialIntelEnabled()
+                && (player.hasPermission("yunqisentinel.owner") || player.hasPermission("yunqisentinel.admin") || player.isOp())
+                && localStore.markOfficialIntelAdminNoticeShownIfFirst()) {
+            Component notice = messages.formatOfficialIntelFirstNotice(config.officialIntel().hubUrl());
+            scheduler.runEntity(player, () -> {
+                if (player.isOnline()) {
+                    player.sendMessage(notice);
+                }
+            });
+        }
 
         scheduler.runAsync(() -> {
             if (shuttingDown.get()) return;
@@ -1441,6 +1566,7 @@ public final class SentinelPluginRuntime {
     public String serverKeyId() { return serverIdentity != null ? serverIdentity.keyId() : "initializing"; }
     public ForensicEngine forensicEngine() { return forensicEngine; }
     public IpIntelService ipIntelService() { return ipIntelService; }
+    public OfficialIntelClient officialIntelClient() { return officialIntelClient; }
     public FederationClient federationClient() { return federationClient; }
     public LocalGovernanceStore localStore() { return localStore; }
     public AnomalyShieldService anomalyShield() { return anomalyShield; }

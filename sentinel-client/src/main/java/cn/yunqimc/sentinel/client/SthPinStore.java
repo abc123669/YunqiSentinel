@@ -40,9 +40,21 @@ public final class SthPinStore {
     private SignedTreeHead pinned;
 
     public SthPinStore(Path dataDir) {
+        this(dataDir, PIN_FILE_NAME);
+    }
+
+    public SthPinStore(Path dataDir, String pinFileName) {
         this.dataDir = Objects.requireNonNull(dataDir, "dataDir");
-        this.pinFile = dataDir.resolve(PIN_FILE_NAME);
+        String safeName = (pinFileName == null || pinFileName.isBlank()) ? PIN_FILE_NAME : pinFileName.trim();
+        this.pinFile = dataDir.resolve(safeName);
         this.pinned = loadFromDisk();
+    }
+
+    public void resetPin() throws IOException {
+        synchronized (lock) {
+            this.pinned = null;
+            Files.deleteIfExists(pinFile);
+        }
     }
 
     public Path pinFilePath() {

@@ -231,8 +231,9 @@ public final class Messages {
                                 + "  <click:run_command:'/ys'><aqua>/ys</aqua></click> <gray>— 打开图形化管理控制中心</gray>  <dark_gray>|</dark_gray>  "
                                 + "<click:run_command:'/ys wizard'><aqua>/ys wizard</aqua></click> <gray>— 交互配置向导</gray>\n"
                                 + "  <click:run_command:'/ys doctor'><green>/ys doctor</green></click> <gray>— 全面自检诊断</gray>  <dark_gray>|</dark_gray>  "
-                                + "<click:suggest_command:'/ys join <hubUrl> <token> '><gold>/ys join</gold></click> <gray>— 一键接入联盟 Hub</gray>\n"
-                                + "  <click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [半径] [天数] [玩家]</yellow></click> <gray>— 空间取证检索</gray>\n"
+                                + "<click:run_command:'/ys intel status'><aqua>/ys intel</aqua></click> <gray>— 官方签名情报管理</gray>\n"
+                                + "  <click:suggest_command:'/ys join <hubUrl> <token> '><gold>/ys join</gold></click> <gray>— 一键接入联盟 Hub</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [半径] [天数] [玩家]</yellow></click> <gray>— 空间取证检索</gray>\n"
                                 + "  <click:suggest_command:'/ys risk '><yellow>/ys risk <玩家|UUID></yellow></click> <gray>— 查信誉/风险</gray>  <dark_gray>|</dark_gray>  "
                                 + "<click:suggest_command:'/ys ip '><yellow>/ys ip <IP|refresh></yellow></click> <gray>— 离线双栈 IP 情报</gray>\n"
                                 + "  <gray>处置与运维:</gray> <white>/ys report</white> | <white>/ys punish</white> | <white>/ys revoke</white> | <white>/ys quarantine</white> | <white>/ys brake</white> | <white>/ys purge</white> | <white>/ys simulate</white> | <white>/ys reload</white>\n"
@@ -241,8 +242,9 @@ public final class Messages {
                                 + "  <click:run_command:'/ys'><aqua>/ys</aqua></click> <gray>— Admin Control Center GUI</gray>  <dark_gray>|</dark_gray>  "
                                 + "<click:run_command:'/ys wizard'><aqua>/ys wizard</aqua></click> <gray>— Interactive Setup Wizard</gray>\n"
                                 + "  <click:run_command:'/ys doctor'><green>/ys doctor</green></click> <gray>— Full Diagnostics</gray>  <dark_gray>|</dark_gray>  "
-                                + "<click:suggest_command:'/ys join <hubUrl> <token> '><gold>/ys join</gold></click> <gray>— 1-Command Hub Join</gray>\n"
-                                + "  <click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [radius] [days] [actor]</yellow></click> <gray>— Spatial Forensics</gray>\n"
+                                + "<click:run_command:'/ys intel status'><aqua>/ys intel</aqua></click> <gray>— Official Signed Intel</gray>\n"
+                                + "  <click:suggest_command:'/ys join <hubUrl> <token> '><gold>/ys join</gold></click> <gray>— 1-Command Hub Join</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [radius] [days] [actor]</yellow></click> <gray>— Spatial Forensics</gray>\n"
                                 + "  <click:suggest_command:'/ys risk '><yellow>/ys risk <player|UUID></yellow></click> <gray>— Trust/Risk</gray>  <dark_gray>|</dark_gray>  "
                                 + "<click:suggest_command:'/ys ip '><yellow>/ys ip <addr|refresh></yellow></click> <gray>— Offline IP Intel</gray>\n"
                                 + "  <gray>Ops:</gray> <white>/ys report</white> | <white>/ys punish</white> | <white>/ys revoke</white> | <white>/ys quarantine</white> | <white>/ys brake</white> | <white>/ys purge</white> | <white>/ys simulate</white> | <white>/ys reload</white>\n"
@@ -343,18 +345,21 @@ public final class Messages {
     public Component formatSetupWizard(SentinelConfig config, String keyId) {
         ConsentTier activeTier = config.federation().effectiveConsentTier();
         boolean brakeOn = config.emergencyBrake().enabled();
+        boolean intelOn = config.effectiveOfficialIntelEnabled();
         return parse(
                 tr(
                         "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>\n"
                                 + "<gradient:#22d3ee:#3b82f6><bold>YunqiSentinel 配置向导</bold></gradient> <dark_gray>(节点: <aqua><keyid></aqua>)</dark_gray>\n"
-                                + "<gray>当前隐私/共享层级:</gray> <yellow><tier></yellow>\n"
+                                + "<gray>官方签名风险情报 (只读零上传):</gray> " + (intelOn ? "<green><bold>已开启</bold></green>" : "<gray>已关闭</gray>") + " "
+                                + "<click:run_command:'/ys intel " + (intelOn ? "off" : "on") + "'><hover:show_text:'<gray>切换官方签名风险情报接收（无需邀请码，不上传玩家/服务器数据）</gray>'><aqua>[" + (intelOn ? "关闭官方情报" : "开启官方情报") + "]</aqua></hover></click>\n"
+                                + "<gray>联邦上报隐私层级 (默认零上传):</gray> <yellow><tier></yellow>\n"
                                 + "<gray>点击切换数据共享层级:</gray>\n"
                                 + "  <click:run_command:'/ys wizard tier TIER_0_LOCAL_ONLY'><hover:show_text:'<green>完全离线，零外发数据包</green>'><aqua>[T0 仅本地]</aqua></hover></click> "
                                 + "<click:run_command:'/ys wizard tier TIER_1_READ_ONLY'><hover:show_text:'<yellow>仅向 Hub 查询风险档案与 STH</yellow>'><yellow>[T1 只读联防]</yellow></hover></click> "
-                                + "<click:run_command:'/ys wizard tier TIER_2_VERIFIED_EVIDENCE'><hover:show_text:'<green>推荐：共享 Ed25519 签名取证包</green>'><green>[T2 签名取证]</green></hover></click> "
+                                + "<click:run_command:'/ys wizard tier TIER_2_VERIFIED_EVIDENCE'><hover:show_text:'<green>需服主明确同意：共享 Ed25519 签名取证包</green>'><green>[T2 签名取证]</green></hover></click> "
                                 + "<click:run_command:'/ys wizard tier TIER_3_EVASION_TELEMETRY'><hover:show_text:'<gold>显式开启：仅发轮换 HMAC IP 令牌，绝不发原始 IP</gold>'><gold>[T3 规避遥测]</gold></hover></click>\n"
                                 + "<gray>一键接入联盟 Hub:</gray> "
-                                + "<click:suggest_command:'/ys join http://127.0.0.1:18080 <TOKEN> <CLUSTER>'><hover:show_text:'<gray>点击自动填充 /ys join 命令</gray>'><aqua><underlined>[点击填入 /ys join 命令]</underlined></aqua></hover></click>\n"
+                                + "<click:suggest_command:'/ys join https://sentinel.yunqimc.cn <TOKEN> <CLUSTER>'><hover:show_text:'<gray>点击自动填充 /ys join 命令</gray>'><aqua><underlined>[点击填入 /ys join 命令]</underlined></aqua></hover></click>\n"
                                 + "<gray>实验性紧急熔断 (默认关闭):</gray> " + (brakeOn ? "<red><bold>已启用</bold></red>" : "<green>已关闭(安全默认)</green>") + " "
                                 + "<click:run_command:'/ys brake " + (brakeOn ? "off" : "on") + "'><hover:show_text:'<red>实验性功能：自动制止炸服/刷实体并临时软隔离行为人</red>'><gold>[" + (brakeOn ? "关闭熔断" : "开启实验熔断") + "]</gold></hover></click>\n"
                                 + "<gray>快捷操作:</gray> "
@@ -363,14 +368,16 @@ public final class Messages {
                                 + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
                         "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>\n"
                                 + "<gradient:#22d3ee:#3b82f6><bold>YunqiSentinel Setup Wizard</bold></gradient> <dark_gray>(Node: <aqua><keyid></aqua>)</dark_gray>\n"
-                                + "<gray>Active Consent Tier:</gray> <yellow><tier></yellow>\n"
+                                + "<gray>Official Signed Intel (Pull-Only, Zero Upload):</gray> " + (intelOn ? "<green><bold>ENABLED</bold></green>" : "<gray>DISABLED</gray>") + " "
+                                + "<click:run_command:'/ys intel " + (intelOn ? "off" : "on") + "'><hover:show_text:'<gray>Toggle official Ed25519-signed risk intel feed (no invite code, zero player/server uploads)</gray>'><aqua>[" + (intelOn ? "Disable Official Intel" : "Enable Official Intel") + "]</aqua></hover></click>\n"
+                                + "<gray>Federation Upload Consent Tier (Default Zero Upload):</gray> <yellow><tier></yellow>\n"
                                 + "<gray>Click to set Consent Tier:</gray>\n"
                                 + "  <click:run_command:'/ys wizard tier TIER_0_LOCAL_ONLY'><hover:show_text:'<green>100% offline, zero egress</green>'><aqua>[T0 Local]</aqua></hover></click> "
                                 + "<click:run_command:'/ys wizard tier TIER_1_READ_ONLY'><hover:show_text:'<yellow>Read-only Hub risk & STH checks</yellow>'><yellow>[T1 Read-Only]</yellow></hover></click> "
-                                + "<click:run_command:'/ys wizard tier TIER_2_VERIFIED_EVIDENCE'><hover:show_text:'<green>Recommended: Ed25519 signed evidence bundles</green>'><green>[T2 Evidence]</green></hover></click> "
+                                + "<click:run_command:'/ys wizard tier TIER_2_VERIFIED_EVIDENCE'><hover:show_text:'<green>Explicit opt-in: share Ed25519 signed evidence bundles</green>'><green>[T2 Evidence]</green></hover></click> "
                                 + "<click:run_command:'/ys wizard tier TIER_3_EVASION_TELEMETRY'><hover:show_text:'<gold>Opt-in rotating HMAC IP token telemetry (never raw IP)</gold>'><gold>[T3 Evasion]</gold></hover></click>\n"
                                 + "<gray>1-Command Hub Onboarding:</gray> "
-                                + "<click:suggest_command:'/ys join http://127.0.0.1:18080 <TOKEN> <CLUSTER>'><hover:show_text:'<gray>Click to pre-fill /ys join</gray>'><aqua><underlined>[Click to fill /ys join]</underlined></aqua></hover></click>\n"
+                                + "<click:suggest_command:'/ys join https://sentinel.yunqimc.cn <TOKEN> <CLUSTER>'><hover:show_text:'<gray>Click to pre-fill /ys join</gray>'><aqua><underlined>[Click to fill /ys join]</underlined></aqua></hover></click>\n"
                                 + "<gray>Experimental Emergency Brake (default OFF):</gray> " + (brakeOn ? "<red><bold>ENABLED</bold></red>" : "<green>DISABLED (Safe Default)</green>") + " "
                                 + "<click:run_command:'/ys brake " + (brakeOn ? "off" : "on") + "'><hover:show_text:'<red>EXPERIMENTAL: cancels ongoing TNT/NPC storms & quarantines actor</red>'><gold>[" + (brakeOn ? "Disable Brake" : "Enable Experimental Brake") + "]</gold></hover></click>\n"
                                 + "<gray>Quick Actions:</gray> "
@@ -380,6 +387,36 @@ public final class Messages {
                 ),
                 unparsed("keyid", keyId),
                 unparsed("tier", activeTier.name() + " - " + (zh ? activeTier.labelZh() : activeTier.labelEn()))
+        );
+    }
+
+    /**
+     * One-time transparent first-run notice shown to server owners/admins explaining that official
+     * signed risk intel is pull-only, uploads ZERO player/server data, and can be disabled anytime.
+     */
+    public Component formatOfficialIntelFirstNotice(String hubUrl) {
+        return parse(
+                tr(
+                        "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel 首次隐私告知</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
+                                + "<gray>本服已开箱启用</gray> <aqua>官方签名风险情报</aqua> <dark_gray>(<url>)</dark_gray>\n"
+                                + "<green>✔ 只读拉取 + Ed25519 验签 + 本地内存匹配</green>：无需邀请码、不内置秘密。\n"
+                                + "<green>✔ 零上传承诺</green>：绝不默认上传任何玩家 UUID/IP/聊天或服务器数据；证据上报默认关闭（须服主显式同意）。\n"
+                                + "<gray>出站请求均记录在</gray> <dark_aqua>plugins/YunqiSentinel/egress-audit.jsonl</dark_aqua> <gray>供核查。</gray>\n"
+                                + "<click:run_command:'/ys intel status'><aqua>[查看状态 /ys intel status]</aqua></click> "
+                                + "<click:run_command:'/ys intel off'><yellow>[关闭官方情报 /ys intel off]</yellow></click> "
+                                + "<click:run_command:'/ys wizard'><green>[配置向导 /ys wizard]</green></click>\n"
+                                + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
+                        "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel First-Run Privacy Notice</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
+                                + "<gray>Official Signed Risk Intelligence is active out-of-the-box</gray> <dark_gray>(<url>)</dark_gray>\n"
+                                + "<green>✔ Pull-only + Ed25519 verified + local RAM lookup</green>: no invite code, no embedded secrets.\n"
+                                + "<green>✔ Zero default upload</green>: ZERO player UUIDs, IPs, chat, or server data leave your server; evidence reporting is OFF until explicit owner consent.\n"
+                                + "<gray>Every outbound GET is logged in</gray> <dark_aqua>plugins/YunqiSentinel/egress-audit.jsonl</dark_aqua><gray>.</gray>\n"
+                                + "<click:run_command:'/ys intel status'><aqua>[Status /ys intel status]</aqua></click> "
+                                + "<click:run_command:'/ys intel off'><yellow>[Disable /ys intel off]</yellow></click> "
+                                + "<click:run_command:'/ys wizard'><green>[Wizard /ys wizard]</green></click>\n"
+                                + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
+                ),
+                unparsed("url", hubUrl)
         );
     }
 

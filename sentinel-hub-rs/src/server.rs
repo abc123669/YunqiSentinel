@@ -14,7 +14,7 @@ use crate::models::{
 use crate::service::HubGovernanceService;
 use crate::sse::SseEventBroker;
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, OriginalUri, Path as AxumPath, Query, Request, State};
 use axum::http::header::{self, HeaderName, HeaderValue};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::middleware::{self, Next};
@@ -171,12 +171,29 @@ impl SentinelHubServer {
 }
 
 pub fn build_router(service: Arc<HubGovernanceService>) -> Router {
+    let mut router = build_mounted_routes();
+    for prefix in service.config().mount_prefixes() {
+        let nested = build_mounted_routes().fallback(serve_static_or_not_found);
+        router = router.nest(&prefix, nested);
+    }
+    router
+        .fallback(serve_static_or_not_found)
+        .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
+        .layer(middleware::from_fn_with_state(
+            Arc::clone(&service),
+            cors_and_security_headers,
+        ))
+        .with_state(service)
+}
+
+fn build_mounted_routes() -> Router<Arc<HubGovernanceService>> {
     Router::new()
         // Convenience appeals redirect
         .route("/appeals", get(redirect_appeals))
         .route("/appeals/", get(redirect_appeals))
-        // Health & Auth
+        // Health, Public Signed Intel Feed & Auth
         .route("/api/v1/health", get(handle_health))
+        .route("/api/v1/intel/feed", get(handle_intel_feed))
         .route("/api/v1/auth/verify", post(handle_auth_verify))
         // Live SSE Stream
         .route("/api/v1/events/stream", get(handle_sse_stream))
@@ -227,15 +244,8 @@ pub fn build_router(service: Arc<HubGovernanceService>) -> Router {
         .route("/api/v1/audit/sth", get(handle_audit_sth))
         .route("/api/v1/audit/consistency", get(handle_audit_consistency))
         .route("/api/v1/audit/inclusion", get(handle_audit_inclusion))
-        // Embedded React WebUI (/) + static assets fallback
+        // Embedded React WebUI (/)
         .route("/", get(serve_webui_index))
-        .fallback(serve_static_or_not_found)
-        .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))
-        .layer(middleware::from_fn_with_state(
-            Arc::clone(&service),
-            cors_and_security_headers,
-        ))
-        .with_state(service)
 }
 
 async fn cors_and_security_headers(
@@ -280,20 +290,75 @@ async fn cors_and_security_headers(
 
 // ---- Handlers ----
 
-async fn redirect_appeals(uri: Uri) -> Response {
+async fn redirect_appeals(
+    State(svc): State<Arc<HubGovernanceService>>,
+    OriginalUri(original_uri): OriginalUri,
+    uri: Uri,
+) -> Response {
+    let cfg = svc.config();
+    let orig_path = original_uri.path();
+    let active_prefix = cfg
+        .mount_prefixes()
+        .into_iter()
+        .find(|p| {
+            orig_path == p
+                || orig_path
+                    .strip_prefix(p.as_str())
+                    .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .unwrap_or_else(|| cfg.base_path());
     let target = match uri.query() {
-        Some(qs) if !qs.is_empty() => format!("/#/appeals?{qs}"),
-        _ => "/#/appeals".to_string(),
+        Some(qs) if !qs.is_empty() => format!("{active_prefix}/#/appeals?{qs}"),
+        _ => format!("{active_prefix}/#/appeals"),
     };
     (
         StatusCode::FOUND,
-        [(header::LOCATION, HeaderValue::from_str(&target).unwrap_or_else(|_| HeaderValue::from_static("/#/appeals")))],
+        [(
+            header::LOCATION,
+            HeaderValue::from_str(&target).unwrap_or_else(|_| HeaderValue::from_static("/#/appeals")),
+        )],
     )
         .into_response()
 }
 
 async fn handle_health(State(svc): State<Arc<HubGovernanceService>>) -> HubResult<Response> {
     json_ok(svc.get_health().await?)
+}
+
+async fn handle_intel_feed(
+    State(svc): State<Arc<HubGovernanceService>>,
+    headers: HeaderMap,
+) -> HubResult<Response> {
+    let (feed, etag) = svc.get_signed_intel_feed().await?;
+    if let Some(inm) = headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        && etag_matches(inm, &etag)
+    {
+        let mut resp = StatusCode::NOT_MODIFIED.into_response();
+        let h = resp.headers_mut();
+        if let Ok(v) = HeaderValue::from_str(&etag) {
+            h.insert(header::ETAG, v);
+        }
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
+        h.insert(
+            HeaderName::from_static("x-ys-feed-schema"),
+            HeaderValue::from_static("1"),
+        );
+        return Ok(resp);
+    }
+
+    let mut resp = (StatusCode::OK, Json(feed)).into_response();
+    let h = resp.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&etag) {
+        h.insert(header::ETAG, v);
+    }
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=60"));
+    h.insert(
+        HeaderName::from_static("x-ys-feed-schema"),
+        HeaderValue::from_static("1"),
+    );
+    Ok(resp)
 }
 
 async fn handle_auth_verify(
@@ -381,13 +446,13 @@ async fn handle_server_register(
 ) -> HubResult<Response> {
     let optional_bearer = authenticate_bearer_only(&svc, &headers).await?;
     let req: ServerRegisterRequest = parse_json_body(&body)?;
-    let full_path = signed_path_with_query(&uri);
+    let candidate_paths = candidate_signed_paths(&svc, &uri);
     let resp = svc
         .register_server(
             req,
             optional_bearer.as_ref(),
             method.as_str(),
-            &full_path,
+            &candidate_paths,
             &body,
             &headers,
         )
@@ -726,11 +791,15 @@ async fn authenticate(
             ));
         };
 
-        let path_with_query = signed_path_with_query(uri);
+        let candidate_paths = candidate_signed_paths(svc, uri);
+        let primary_path = candidate_paths
+            .first()
+            .map(String::as_str)
+            .unwrap_or("/");
         // Stage 1 & 2 (O(1) timestamp window + body SHA-256) BEFORE any database lookup!
         let pre = svc
             .replay_guard()
-            .precheck_stage1_and_stage2(method.as_str(), &path_with_query, body, &parsed);
+            .precheck_stage1_and_stage2(method.as_str(), primary_path, body, &parsed);
         if !pre.accepted {
             return Err(HubError::unauthorized(format!(
                 "Ed25519 authentication failed ({}): {}",
@@ -739,9 +808,9 @@ async fn authenticate(
             )));
         }
         let pub_key_opt = svc.lookup_server_public_key(&parsed.key_id).await?;
-        let res = svc.replay_guard().verify(
+        let res = svc.replay_guard().verify_any_path(
             method.as_str(),
-            &path_with_query,
+            &candidate_paths,
             body,
             &parsed,
             |_| pub_key_opt,
@@ -818,6 +887,58 @@ fn signed_path_with_query(uri: &Uri) -> String {
         Some(pq) => pq.as_str().to_string(),
         None => uri.path().to_string(),
     }
+}
+
+fn candidate_signed_paths(svc: &HubGovernanceService, uri: &Uri) -> Vec<String> {
+    let raw = signed_path_with_query(uri);
+    let prefixes = svc.config().mount_prefixes();
+    let mut paths = Vec::with_capacity(prefixes.len() + 2);
+    let mut push_unique = |candidate: String| {
+        if !paths.iter().any(|p| p == &candidate) {
+            paths.push(candidate);
+        }
+    };
+
+    // If the incoming URI still carries a known prefix, add the Hub-relative path first.
+    for prefix in &prefixes {
+        if let Some(stripped) = raw.strip_prefix(prefix.as_str())
+            && (stripped.is_empty() || stripped.starts_with('/') || stripped.starts_with('?'))
+        {
+            let normalized = if stripped.is_empty() || stripped.starts_with('?') {
+                format!("/{stripped}")
+            } else {
+                stripped.to_string()
+            };
+            push_unique(normalized);
+        }
+    }
+
+    push_unique(raw.clone());
+
+    // Also accept legacy v1.0.0 prefixed signing paths (e.g. "/sentinel/api/v1/...") even when
+    // deployed at root ("https://sentinel.yunqimc.cn") or behind a prefix-stripping reverse proxy.
+    for prefix in &prefixes {
+        if !raw.starts_with(prefix.as_str()) {
+            push_unique(format!("{prefix}{raw}"));
+        }
+    }
+
+    paths
+}
+
+fn etag_matches(if_none_match: &str, current_etag: &str) -> bool {
+    let target = current_etag.trim().trim_start_matches("W/").trim();
+    for part in if_none_match.split(',') {
+        let candidate = part.trim();
+        if candidate == "*" {
+            return true;
+        }
+        let norm = candidate.trim_start_matches("W/").trim();
+        if norm == target {
+            return true;
+        }
+    }
+    false
 }
 
 // ---- JSON & Query Parsing Helpers ----

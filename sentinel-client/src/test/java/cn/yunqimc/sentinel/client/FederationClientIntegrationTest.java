@@ -731,6 +731,51 @@ class FederationClientIntegrationTest {
         sendJson(exchange, 404, "{\"error\":\"Not found: " + rawPath + "\"}");
     }
 
+    @Test
+    void signsHubRelativeApiPathThroughReverseProxyPathPrefix(@TempDir Path dataDir) throws Exception {
+        // Simulate Nginx reverse proxy: client hits /sentinel/api/v1/..., proxy strips /sentinel before Hub!
+        HttpServer prefixProxy = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicReference<String> seenRawUri = new AtomicReference<>();
+        prefixProxy.createContext("/sentinel/api/v1/", ex -> {
+            seenRawUri.set(ex.getRequestURI().toString());
+            // Strip /sentinel prefix just like Nginx `proxy_pass http://127.0.0.1:18080/;`
+            String hubRelative = ex.getRequestURI().getRawPath().substring("/sentinel".length());
+            String q = ex.getRequestURI().getRawQuery();
+            String hubPathAndQuery = (q != null && !q.isEmpty()) ? (hubRelative + "?" + q) : hubRelative;
+            byte[] reqBody = ex.getRequestBody().readAllBytes();
+            Map<String, String> flat = new LinkedHashMap<>();
+            ex.getRequestHeaders().forEach((k, v) -> {
+                if (v != null && !v.isEmpty()) flat.put(k, v.get(0));
+            });
+            ReplayGuard.VerifyResult vr = replayGuard.verify(
+                    ex.getRequestMethod(), hubPathAndQuery, reqBody,
+                    cn.yunqimc.sentinel.crypto.RequestSigner.SignedHeaders.fromHeaderMap(flat),
+                    id -> serverKeyId.equals(id) ? serverKp.getPublic() : null
+            );
+            if (!vr.accepted()) {
+                sendJson(ex, 401, "{\"error\":\"Signature mismatch: " + vr.reason() + "\"}");
+                return;
+            }
+            sendJson(ex, 200, "{\"status\":\"OK\",\"version\":\"1.1.0\",\"hubKeyId\":\"hub_pref\",\"hubName\":\"PrefixedHub\",\"treeSize\":1,\"rootHashHex\":\"" + "a".repeat(64) + "\"}");
+        });
+        prefixProxy.start();
+        try {
+            FederationClientConfig cfg = FederationClientConfig.builder()
+                    .hubUrl("http://127.0.0.1:" + prefixProxy.getAddress().getPort() + "/sentinel")
+                    .consentTier(ConsentTier.TIER_1_READ_ONLY)
+                    .serverKeyId(serverKeyId)
+                    .build();
+            try (FederationClient client = new FederationClient(cfg, serverKp, dataDir)) {
+                Optional<HubHealth> health = client.checkHealth();
+                assertTrue(health.isPresent(), "Signed request through /sentinel reverse proxy must verify cleanly");
+                assertEquals("PrefixedHub", health.get().hubName());
+                assertEquals("/sentinel/api/v1/health", seenRawUri.get());
+            }
+        } finally {
+            prefixProxy.stop(0);
+        }
+    }
+
     private EvidenceBundle createSignedBundle(PlayerIdentity subject) {
         EvidenceArtifact art = EvidenceBundleCrypto.createArtifact(
                 "art-1", "application/json", List.of("ip"), "{\"tntPlaced\":64}");

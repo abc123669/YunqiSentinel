@@ -74,7 +74,7 @@ public final class FederationClient implements AutoCloseable {
     public static final long DEFAULT_RISK_CACHE_STALE_GRACE_SEC = 900L;
     public static final int DEFAULT_RISK_CACHE_MAX_ENTRIES = 10_000;
     public static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024; // 8 MiB hard cap
-    private static final String USER_AGENT = "YunqiSentinel-Client/1.0";
+    private static final String USER_AGENT = "YunqiSentinel-Client/1.1";
 
     private static final class ResponseTooLargeException extends IOException {
         ResponseTooLargeException(String message) {
@@ -908,10 +908,9 @@ public final class FederationClient implements AutoCloseable {
 
         String normalizedPath = pathAndQuery.startsWith("/") ? pathAndQuery : ("/" + pathAndQuery);
         URI targetUri = URI.create(config.hubUrl() + normalizedPath);
-        String rawQuery = targetUri.getRawQuery();
-        String canonicalPath = (rawQuery != null && !rawQuery.isEmpty())
-                ? (targetUri.getRawPath() + "?" + rawQuery)
-                : targetUri.getRawPath();
+        // Always sign the Hub-relative API path (+ query), independent of root or reverse-proxy path prefix
+        // (e.g. https://sentinel.yunqimc.cn or legacy https://yunqimc.cn/sentinel + /api/v1/reports -> signs "/api/v1/reports").
+        String canonicalPath = normalizedPath;
         byte[] bodyBytes = (bodyJson == null) ? new byte[0] : bodyJson.getBytes(StandardCharsets.UTF_8);
 
         HttpRequest.Builder reqBuilder = HttpRequest.newBuilder(targetUri)

@@ -1,6 +1,7 @@
 pub mod canonical_json;
 pub mod ed25519;
 pub mod evidence;
+pub mod intel_feed;
 pub mod merkle_audit;
 pub mod replay_guard;
 pub mod request_signer;

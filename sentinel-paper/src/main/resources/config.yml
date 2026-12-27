@@ -15,9 +15,33 @@ server-name: "MyMinecraftServer"
 operator-cluster-id: "default-cluster"
 
 # ------------------------------------------------------------------------------
-# Federation / 联邦联防配置
-# Default: TIER_0_LOCAL_ONLY (strictly offline, ZERO outbound network packets!)
-# 默认仅本地运行（零外发数据包）。使用 /ys join <HubURL> <邀请令牌> 可一键接入联盟。
+# Official Signed Risk Intelligence Feed / 官方签名风险情报（开箱即用、只读零上传）
+# New servers automatically receive Ed25519-signed risk intelligence from the
+# official YunqiSentinel Hub with ZERO invite code, ZERO embedded secrets, and
+# ZERO player or server data uploaded. Lookups run 100% locally in RAM (<1 us).
+# 新服开箱即用接收官方 Ed25519 签名风险情报：无需邀请码、不内置秘密、不上传任何玩家或服务器数据。
+#
+# - Set enabled: false to disable official intel completely (100% offline).
+# - If you join a self-hosted Federation Hub (federation.enabled: true with a
+#   custom hub-url), official intel is automatically disabled (never phones home)
+#   unless allow-with-custom-hub is explicitly set to true.
+# - Legacy v1.0.0 configs without this section automatically keep it disabled.
+# ------------------------------------------------------------------------------
+official-intel:
+  enabled: true
+  hub-url: "https://sentinel.yunqimc.cn"
+  # Optional pinned official Hub Ed25519 public key (leave empty for HTTPS TOFU + local pin)
+  # 可选固定官方 Hub Ed25519 公钥（留空则首次 HTTPS 验签后自动本地固定）
+  pinned-hub-public-key-base64: ""
+  refresh-interval-seconds: 300
+  verify-sth: true
+  allow-with-custom-hub: false
+
+# ------------------------------------------------------------------------------
+# Federation / 联邦联防与证据上报配置（默认关闭，须服主明确同意后启用）
+# Default: TIER_0_LOCAL_ONLY (ZERO evidence or player data uploaded!)
+# 默认仅本地运行（绝不上传任何证据或玩家数据）。使用 /ys join <HubURL> <邀请令牌>
+# 或 /ys wizard tier 可在服主明确同意后接入自建或联盟 Hub。
 # ------------------------------------------------------------------------------
 federation:
   enabled: false

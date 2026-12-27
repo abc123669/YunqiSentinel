@@ -1028,6 +1028,41 @@ pub struct PlayerRiskLookupResponse {
     pub punishments: Vec<PunishmentSyncEvent>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntelFeedEntry {
+    pub identity: PlayerIdentity,
+    pub trust_score: f64,
+    pub dynamic_risk: f64,
+    pub federated_risk: f64,
+    pub evasion_risk: f64,
+    pub wanted_level: WantedLevel,
+    pub active_strike_count: i32,
+    pub corroborating_clusters: i32,
+    pub evaluated_at_epoch_sec: i64,
+    pub explanations: Vec<String>,
+    #[serde(default)]
+    pub latest_report_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedIntelFeed {
+    pub schema_version: i32,
+    pub origin: String,
+    pub hub_key_id: String,
+    pub hub_name: String,
+    pub hub_public_key_base64: String,
+    pub generated_at_epoch_sec: i64,
+    pub expires_at_epoch_sec: i64,
+    pub audit_tree_size: i64,
+    pub audit_root_hash_hex: String,
+    pub entry_count: i32,
+    pub entries_sha256: String,
+    pub entries: Vec<IntelFeedEntry>,
+    pub hub_signature: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PunishmentPublishRequest {

@@ -5,6 +5,7 @@ use crate::crypto::ed25519::{
     random_bytes, random_nonce_b64url, LoadedKeyPair,
 };
 use crate::crypto::evidence::{self, verify_bundle};
+use crate::crypto::intel_feed;
 use crate::crypto::merkle_audit::{compute_entry_hash, MerkleAuditLog, GENESIS_PREV_HASH};
 use crate::crypto::replay_guard::{
     RejectReason, ReplayGuard, DEFAULT_MAX_SKEW_SEC, DEFAULT_NONCE_TTL_SEC,
@@ -21,13 +22,14 @@ use crate::models::{
     BootstrapCredentials, CircuitBreakerVerdict, ConsistencyProofResponse, EnforcementAction,
     EnrollmentTokenRecord, EvasionSignalRow, EvasionTelemetryRequest, EvasionTelemetryResponse,
     EvidenceArtifact, EvidenceBundle, EvidenceTier, FederationReport, GovernanceRole,
-    HubHealthResponse, IdentityNamespace, IncidentCategory, InclusionProofResponse, IpCategory,
-    IpFeedInfo, IpFeedsResponse, IpRiskVerdict, PlayerIdentity, PlayerRiskLookupResponse,
-    PunishmentPublishRequest, PunishmentRevokeRequest, PunishmentSyncEvent, ReportDetailResponse,
-    ReportRecord, ReportStatus, ReportSubmissionRequest, ReportSubmissionResponse, ReviewVote,
-    ServerInviteRequest, ServerInviteResponse, ServerNodeInfo, ServerRecord, ServerRegisterRequest,
-    ServerRegisterResponse, Severity, SignedTreeHead, StoredAnomalyAlert, VerificationResult,
-    VoteSubmissionRequest, VoteSubmissionResponse,
+    HubHealthResponse, IdentityNamespace, IncidentCategory, InclusionProofResponse,
+    IntelFeedEntry, IpCategory, IpFeedInfo, IpFeedsResponse, IpRiskVerdict, PlayerIdentity,
+    PlayerRiskLookupResponse, PunishmentPublishRequest, PunishmentRevokeRequest,
+    PunishmentSyncEvent, ReportDetailResponse, ReportRecord, ReportStatus,
+    ReportSubmissionRequest, ReportSubmissionResponse, ReviewVote, ServerInviteRequest,
+    ServerInviteResponse, ServerNodeInfo, ServerRecord, ServerRegisterRequest,
+    ServerRegisterResponse, Severity, SignedIntelFeed, SignedTreeHead, StoredAnomalyAlert,
+    VerificationResult, VoteSubmissionRequest, VoteSubmissionResponse, WantedLevel,
 };
 use crate::risk::credibility::CredibilityGovernanceEngine;
 use crate::risk::scoring::{AdjudicatedIncident, RiskScoringEngine};
@@ -56,6 +58,8 @@ pub const REDACTED_ARTIFACT_CONTENT_JSON: &str =
 pub const REGISTER_REPLAY_MAX_ENTRIES: usize = 4_096;
 
 const EVASION_TTL_SECONDS: i64 = 30 * 24 * 3600;
+const INTEL_FEED_TTL_SECONDS: i64 = 24 * 3600;
+const INTEL_FEED_CACHE_SECONDS: i64 = 60;
 const INVITE_TTL_SECONDS: i64 = 7 * 24 * 3600;
 const BOOTSTRAP_INVITE_TTL_SECONDS: i64 = 30 * 24 * 3600;
 const COARSE_COORD_GRID: i32 = 256;
@@ -109,6 +113,7 @@ pub struct HubGovernanceService {
     replay_guard: ReplayGuard,
     register_replay_guard: ReplayGuard,
     register_proof_seen: SyncMutex<HashMap<String, i64>>,
+    intel_feed_cache: AsyncMutex<Option<(i64, i64, SignedIntelFeed, String)>>,
     started_at_epoch_sec: i64,
     bootstrap_credentials: Option<BootstrapCredentials>,
 }
@@ -162,6 +167,7 @@ impl HubGovernanceService {
                 REGISTER_REPLAY_MAX_ENTRIES,
             ),
             register_proof_seen: SyncMutex::new(HashMap::new()),
+            intel_feed_cache: AsyncMutex::new(None),
             started_at_epoch_sec,
             bootstrap_credentials: None,
         };
@@ -528,7 +534,7 @@ impl HubGovernanceService {
         req: ServerRegisterRequest,
         bearer_caller: Option<&AuthPrincipal>,
         method: &str,
-        path: &str,
+        candidate_paths: &[String],
         raw_body: &[u8],
         headers: &HeaderMap,
     ) -> HubResult<ServerRegisterResponse> {
@@ -605,9 +611,9 @@ impl HubGovernanceService {
         let mut pop_verified = false;
         let has_signed_headers = headers.contains_key("x-ys-signature");
         if has_signed_headers {
-            let res = self.register_replay_guard.verify_headers(
+            let res = self.register_replay_guard.verify_headers_any_path(
                 method,
-                path,
+                candidate_paths,
                 raw_body,
                 headers,
                 |id| {
@@ -1486,6 +1492,82 @@ impl HubGovernanceService {
             reports,
             punishments,
         })
+    }
+
+    // ---- Official / Public Signed Risk Intelligence Feed (Pull-Only, Zero-Upload) ----
+
+    pub async fn get_signed_intel_feed(&self) -> HubResult<(SignedIntelFeed, String)> {
+        let now = now_epoch_sec();
+        let current_tree_size = self.audit_log.tree_size();
+        {
+            let cache = self.intel_feed_cache.lock().await;
+            if let Some((cached_tree_size, generated_at, ref feed, ref etag)) = *cache
+                && cached_tree_size == current_tree_size
+                && (now - generated_at) < INTEL_FEED_CACHE_SECONDS
+            {
+                return Ok((feed.clone(), etag.clone()));
+            }
+        }
+
+        let target_keys = self.db.list_active_federatable_target_keys().await?;
+        let mut entries = Vec::with_capacity(target_keys.len());
+
+        for canonical_key in target_keys {
+            let lookup = self.evaluate_player_risk(&canonical_key, None).await?;
+            let profile = lookup.profile;
+            if !profile.identity.is_federatable() {
+                continue;
+            }
+            if profile.wanted_level == WantedLevel::L0Clean && profile.dynamic_risk <= 0.0 {
+                continue;
+            }
+            let latest_report_id = lookup
+                .reports
+                .iter()
+                .find(|r| {
+                    r.status != ReportStatus::Rejected && r.status != ReportStatus::Overturned
+                })
+                .map(|r| r.report_id.clone())
+                .unwrap_or_default();
+
+            entries.push(IntelFeedEntry {
+                identity: profile.identity,
+                trust_score: profile.trust_score,
+                dynamic_risk: profile.dynamic_risk,
+                federated_risk: profile.federated_risk,
+                evasion_risk: profile.evasion_risk,
+                wanted_level: profile.wanted_level,
+                active_strike_count: profile.active_strike_count,
+                corroborating_clusters: profile.corroborating_clusters,
+                evaluated_at_epoch_sec: profile.evaluated_at_epoch_sec,
+                explanations: profile.explanations,
+                latest_report_id,
+            });
+        }
+
+        let tree_size = self.audit_log.tree_size();
+        let root_hash_hex = self.audit_log.root_hash_hex();
+        let cfg = self.config();
+        let feed = intel_feed::sign_feed(
+            &self.hub_identity.key_pair,
+            &self.hub_identity.public_key_base64,
+            &self.hub_origin(),
+            &self.hub_identity.key_id,
+            &cfg.hub_name,
+            now,
+            now + INTEL_FEED_TTL_SECONDS,
+            tree_size,
+            &root_hash_hex,
+            entries,
+        )
+        .map_err(HubError::internal)?;
+
+        let short_sha = &feed.entries_sha256[..16.min(feed.entries_sha256.len())];
+        let etag = format!("\"ys-feed-{tree_size}-{short_sha}\"");
+
+        let mut cache = self.intel_feed_cache.lock().await;
+        *cache = Some((tree_size, now, feed.clone(), etag.clone()));
+        Ok((feed, etag))
     }
 
     async fn compute_conservative_evasion_risk(&self, identity: &PlayerIdentity) -> HubResult<f64> {

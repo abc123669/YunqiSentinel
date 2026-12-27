@@ -9,7 +9,7 @@
 <br />
 
 <p>
-  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.0.0" /></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.1.0" /></a>
   <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&color=10B981&labelColor=1F2937" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-0D8A65?style=flat-square&labelColor=1F2937" alt="License MPL-2.0" /></a>
   <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-10B981?style=flat-square&labelColor=1F2937" alt="Paper 1.21.1-1.21.11" />
@@ -26,7 +26,7 @@
   <a href="#30-second-quick-start">30s Quick Start</a> ·
   <a href="#verified-benchmarks">Benchmarks</a> ·
   <a href="#architecture--zero-trust-privacy">Architecture & Privacy</a> ·
-  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><strong>Download v1.0.0</strong></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><strong>Download v1.1.0</strong></a>
 </p>
 
 <p>
@@ -123,22 +123,30 @@ Zero separate frontend or external database required: the optional single-JAR se
 
 ## 30-Second Quick Start
 
-### 1. Drop-In Paper 1.21.x / Purpur / Folia Plugin (Zero External Dependencies)
+### 1. Drop-In Paper 1.21.x / Purpur / Folia Plugin (Out-of-the-Box Signed Intel · Zero Secrets · Zero Uploads)
 
-1. Download `YunqiSentinel-Paper-1.0.0.jar` from [**GitHub Releases**](https://github.com/abc123669/YunqiSentinel/releases/latest) and drop it into `plugins/`.
-2. Start the server on **Java 21+**. It boots in **`TIER_0_LOCAL_ONLY`** standalone mode — zero MySQL, Redis, or external API keys required — with `.yqseg` forensics, offline dual-stack IPDB, `/report`, and `/ys` ready immediately.
-3. Run `/ys doctor` in-game or from console to verify the forensic store, IPDB ranges, MSPT, and Ed25519 node identity.
+1. Download `YunqiSentinel-Paper-1.1.0.jar` from [**GitHub Releases**](https://github.com/abc123669/YunqiSentinel/releases/latest) and drop it into `plugins/`.
+2. Start the server on **Java 21+**:
+   - **Out-of-the-Box Official Signed Risk Intelligence**: Fresh installs automatically pull Ed25519-signed risk snapshots (`YS-INTEL-FEED-V1`) from `https://sentinel.yunqimc.cn` (root domain, with legacy `/sentinel` path compatibility) and verify RFC 9162 STH consistency against a pinned Hub public key. Player login checks run 100% locally in RAM (`< 1 µs`) — **no invite code, no embedded secrets, and ZERO player or server data uploaded**.
+   - **First-Run Notice & Instant Control**: Logs a clear one-time privacy notice on first boot and to the first joining owner/admin; every outbound `GET` is recorded in `egress-audit.jsonl`. Disable anytime via `/ys intel off` or `official-intel.enabled: false`.
+   - **Explicit Consent for Evidence Reporting**: `federation.enabled` stays `false` and `consent-tier` stays `TIER_0_LOCAL_ONLY` by default. Evidence uploads only activate after explicit owner consent (`/ys join` or `/ys wizard tier TIER_2_VERIFIED_EVIDENCE confirm`).
+   - **Legacy & Self-Hosted Protection**: Upgrading a `v1.0.0` `config.yml` without `official-intel` keeps it disabled; servers joined to a self-hosted Hub **never phone home**; disabling all network flags guarantees **100% offline** operation; network outages fail fast with verified local disk cache and exponential backoff (**zero server lag**).
+3. Run `/ys doctor` or `/ys intel status` to verify forensics, official signed intel, IPDB ranges, MSPT, and Ed25519 identity.
 
-### 2. Optional: 1-Command Self-Hosted Federation Hub (Embedded WebUI + SQLite WAL)
+### 2. Optional: Self-Hosted Federation Hub (Ultra-Light 8.9 MiB Rust Binary or Single-JAR Java)
 
-Deploy a self-hosted Hub when you want cross-server evidence verification, peer review, and public player appeals (first boot generates encrypted `Ed25519` keys and `bootstrap-credentials.txt`):
+Deploy a self-hosted Hub or expose minimal public routes behind a reverse proxy (see [docs/PUBLIC_ROUTES.md](docs/PUBLIC_ROUTES.md) for the minimal 4-route Nginx checklist):
 
 ```bash
-# Option A: Single JAR init & launch (64–256 MB RAM)
-java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
+# Option A: Rust native binary (recommended for 1GB VPS; ~8.9 MiB idle RSS, native /sentinel prefix support)
+./yunqisentinel-hub-1.1.0-linux-x86_64 \
+  --data-dir ./hub-data --host 127.0.0.1 --port 18080 --public-url https://hub.example.com/sentinel
+
+# Option B: Java single JAR (64–256 MB RAM)
+java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.1.0.jar \
   --init --data-dir ./hub-data --port 18080 --public-url https://hub.example.com
 
-java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
+java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.1.0.jar \
   --data-dir ./hub-data --port 18080
 ```
 
@@ -166,7 +174,7 @@ Copy the single-use enrollment command from `bootstrap-credentials.txt` (or WebU
 /ys join https://hub.example.com ys_join_<single_use_token>
 ```
 
-> **Velocity 3.4+ Proxy Edge (Optional)**: Drop the lightweight `385 KB` `YunqiSentinel-Velocity-1.0.0.jar` into Velocity's `plugins/` folder for pre-login dual-stack IP & risk screening (`/ysproxy doctor`, `/ysproxy join <hubUrl> <token>`). On backend Paper servers behind verified online-mode proxy forwarding, set `federation.proxy-online-mode: true` in Paper's `config.yml`.
+> **Velocity 3.4+ Proxy Edge (Optional)**: Drop the lightweight `417 KB` `YunqiSentinel-Velocity-1.1.0.jar` into Velocity's `plugins/` folder for pre-login dual-stack IP & out-of-the-box pull-only signed official intel screening (`/ysproxy intel status|refresh|on|off`, `/ysproxy doctor`, `/ysproxy join <hubUrl> <token>`). On backend Paper servers behind verified online-mode proxy forwarding, set `federation.proxy-online-mode: true` in Paper's `config.yml`.
 
 ### Essential Command Cards
 
@@ -199,7 +207,8 @@ Copy the single-use enrollment command from `bootstrap-credentials.txt` (or WebU
 | Command | Minimum Permission | Description |
 | :--- | :--- | :--- |
 | `/report submit <player> <category> <reason...>` | `yunqisentinel.report` | Submit a categorized report with a signed evidence bundle |
-| `/ys wizard [tier <TIER_0..3> \| lang <zh_CN\|en_US>]` | `staff` / `owner` | View setup checklist, switch consent tier, or toggle language |
+| `/ys wizard [tier <TIER_0..3> [confirm] \| lang <zh_CN\|en_US>]` | `staff` / `owner` | View setup checklist, confirm upload consent tier, or toggle language |
+| `/ys intel <status\|refresh\|on\|off\|reset-pin>` | `staff` / `admin` / `owner` | Inspect, refresh, toggle official signed intel, or reset local TOFU pin |
 | `/ys join <hubUrl> <token> [clusterId]` | `yunqisentinel.owner` | Enroll Ed25519 identity with Proof-of-Possession and pin Hub STH |
 | `/ys inspect <world> <x> <y> <z> [radius] [days] [actor]` | `yunqisentinel.staff` | Query spatial `.yqseg` forensic history from console or in-game |
 | `/ys report <player> <category> <reason...>` | `yunqisentinel.admin` | Submit a categorized staff report with signed evidence |
@@ -210,7 +219,7 @@ Copy the single-use enrollment command from `bootstrap-credentials.txt` (or WebU
 | `/ys purge [days]` | `yunqisentinel.owner` | Run O(1) retention deletion of expired `.yqseg` segments |
 | `/ys simulate <tnt\|npc> <actor> [count] [privileged]` | `yunqisentinel.admin` | Safe synthetic anomaly drill (zero world edits) verifying alerts & reporting |
 | `/ys update` / `/ys reload` | `staff` / `admin` | Non-blocking GitHub Release check / hot-reload `config.yml` |
-| `/ysproxy status \| doctor \| ip \| join \| reload` | `yunqisentinel.admin` | Velocity 3.4+ proxy edge diagnostics, IP lookup, and Hub enrollment (alias `/ysv`) |
+| `/ysproxy status \| intel \| doctor \| ip \| join \| reload` | `yunqisentinel.admin` | Velocity 3.4+ proxy edge status, official signed intel, diagnostics, IP lookup & enrollment (alias `/ysv`) |
 
 </details>
 

@@ -23,7 +23,7 @@ import urllib.request
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 JAVA_BIN = "/usr/lib/jvm/java-21-openjdk-amd64/bin/java"
 JAVAC_BIN = "/usr/lib/jvm/java-21-openjdk-amd64/bin/javac"
-JAVA_HUB_JAR = os.path.join(ROOT, "sentinel-hub/build/libs/YunqiSentinel-Hub-1.0.0.jar")
+JAVA_HUB_JAR = os.path.join(ROOT, "sentinel-hub/build/libs/YunqiSentinel-Hub-1.1.0.jar")
 RUST_HUB_BIN = os.path.join(ROOT, "sentinel-hub-rs/target/release/yunqisentinel-hub")
 
 
@@ -90,9 +90,9 @@ def run_java_client_e2e_against_rust():
         cp = ":".join([
             JAVA_HUB_JAR,
             os.path.join(ROOT, "sentinel-client/build/classes/java/main"),
-            os.path.join(ROOT, "sentinel-client/build/libs/sentinel-client-1.0.0.jar"),
-            os.path.join(ROOT, "sentinel-api/build/libs/sentinel-api-1.0.0.jar"),
-            os.path.join(ROOT, "sentinel-crypto/build/libs/sentinel-crypto-1.0.0.jar"),
+            os.path.join(ROOT, "sentinel-client/build/libs/sentinel-client-1.1.0.jar"),
+            os.path.join(ROOT, "sentinel-api/build/libs/sentinel-api-1.1.0.jar"),
+            os.path.join(ROOT, "sentinel-crypto/build/libs/sentinel-crypto-1.1.0.jar"),
         ])
         e2e_java = os.path.join(ROOT, "sentinel-hub-rs/e2e/JavaClientRustHubE2E.java")
         subprocess.run([JAVAC_BIN, "-cp", cp, "-d", compile_dir, e2e_java], check=True)

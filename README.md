@@ -9,7 +9,7 @@
 <br />
 
 <p>
-  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.0.0" /></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.1.0" /></a>
   <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&color=10B981&labelColor=1F2937" alt="CI Status" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-0D8A65?style=flat-square&labelColor=1F2937" alt="License MPL-2.0" /></a>
   <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-10B981?style=flat-square&labelColor=1F2937" alt="Paper 1.21.1-1.21.11" />
@@ -26,7 +26,7 @@
   <a href="#30-秒快速上手">30 秒安装</a> ·
   <a href="#实测性能与存储效率">实测基准</a> ·
   <a href="#系统架构与零信任隐私">架构与隐私</a> ·
-  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><strong>下载 v1.0.0</strong></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><strong>下载 v1.1.0</strong></a>
 </p>
 
 <p>
@@ -123,22 +123,30 @@
 
 ## 30 秒快速上手
 
-### 1. Paper 1.21.x / Purpur / Folia 单服即插即用（零外部依赖）
+### 1. Paper 1.21.x / Purpur / Folia 新服开箱即用（零邀请码 · 零秘密 · 零上传）
 
-1. 前往 [**GitHub Releases**](https://github.com/abc123669/YunqiSentinel/releases/latest) 下载 `YunqiSentinel-Paper-1.0.0.jar`，放入服务器 `plugins/` 目录。
-2. 使用 **Java 21+** 启动服务器。默认以 **`TIER_0_LOCAL_ONLY`** 离线自治模式运行，无需 MySQL、Redis 或任何 API Key，立即拥有 `.yqseg` 本地取证、离线双栈 IP 库、`/report` 界面与 `/ys` 控制台。
-3. 在游戏内或控制台执行 `/ys doctor`，一行验证取证引擎、IP 库规模、MSPT 与节点指纹。
+1. 前往 [**GitHub Releases**](https://github.com/abc123669/YunqiSentinel/releases/latest) 下载 `YunqiSentinel-Paper-1.1.0.jar`，放入服务器 `plugins/` 目录。
+2. 使用 **Java 21+** 启动服务器：
+   - **开箱安全接收官方签名风险情报**：新服默认以只读拉取模式连接 `https://sentinel.yunqimc.cn` 根地址（`official-intel.enabled: true`，兼容旧配置中的 `/sentinel` 路径），对官方 `Ed25519` 整包签名（`YS-INTEL-FEED-V1`）与 RFC 9162 STH 透明度日志执行严格验签并本地缓存；登录判定 100% 在本服内存中完成（`< 1 µs`），**无需邀请码、不内置任何秘密、不默认上传任何玩家或服务器数据**。
+   - **首次告知 & 随时可控**：首次启动及管理员首次入服会给出明确隐私告知，所有出站 `GET` 记入 `egress-audit.jsonl`；随时可执行 `/ys intel off` 或将 `official-intel.enabled` 设为 `false` 彻底关闭。
+   - **证据上报须明确同意**：`federation.enabled` 默认 `false`、`consent-tier` 默认 `TIER_0_LOCAL_ONLY`，绝不默认上报任何证据；仅在服主显式执行 `/ys join` 或 `/ys wizard tier TIER_2_VERIFIED_EVIDENCE confirm` 后才会启用上报。
+   - **旧配置与自建严格保护**：从 `v1.0.0` 升级且旧 `config.yml` 不含 `official-intel` 时默认保持关闭；已接入自建 Hub 的服务器自动停用官方情报、**绝不回连官方**；关闭全部联网选项后 **100% 离线**，断网期间自动命中本地签名缓存且快速失败退避、**绝不拖服**。
+3. 在游戏内或控制台执行 `/ys doctor` 或 `/ys intel status`，一行验证取证引擎、官方签名情报、IP 库规模与节点指纹。
 
-### 2. 可选：一条命令启动自托管联邦 Hub（内置 WebUI + SQLite WAL）
+### 2. 可选：自托管联邦 Hub（Rust 超轻量 8.9 MiB 原生版 / Java 单 JAR 版）
 
-需要跨服联防、多集群复核与公开申诉页面时，任选其一即可启动（首次运行自动生成加密 `Ed25519` 密钥与 `bootstrap-credentials.txt`）：
+需要自建多服联防中心、多集群复核或公网最小反代部署时（公网最小 4 路由暴露清单与 Nginx 模板见 [docs/PUBLIC_ROUTES.md](docs/PUBLIC_ROUTES.md)）：
 
 ```bash
-# 方式 A：单 JAR 初始化并启动（仅需 64–256 MB 内存）
-java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
+# 方式 A：Rust 原生单文件版（推荐 1GB 小内存 VPS，空载仅 ~8.9 MiB RSS，支持 /sentinel 路径前缀）
+./yunqisentinel-hub-1.1.0-linux-x86_64 \
+  --data-dir ./hub-data --host 127.0.0.1 --port 18080 --public-url https://hub.example.com/sentinel
+
+# 方式 B：Java 单 JAR 版（仅需 64–256 MB 内存）
+java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.1.0.jar \
   --init --data-dir ./hub-data --port 18080 --public-url https://hub.example.com
 
-java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
+java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.1.0.jar \
   --data-dir ./hub-data --port 18080
 ```
 
@@ -166,7 +174,7 @@ docker compose -f docker/docker-compose.yml exec sentinel-hub cat /data/bootstra
 /ys join https://hub.example.com ys_join_<一次性邀请令牌>
 ```
 
-> **Velocity 3.4+ 代理服（可选）**：将仅 `385 KB` 的 `YunqiSentinel-Velocity-1.0.0.jar` 放入代理 `plugins/` 目录即可启用入服前双栈 IP 预检；使用 `/ysproxy doctor` 自检或 `/ysproxy join <hubUrl> <token>` 接入联邦。后端位于正版转发代理之后时，请在 Paper `config.yml` 中开启 `federation.proxy-online-mode: true`。
+> **Velocity 3.4+ 代理服（可选）**：将仅 `417 KB` 的 `YunqiSentinel-Velocity-1.1.0.jar` 放入代理 `plugins/` 目录即可启用入服前双栈 IP 预检与开箱只读官方签名风险情报（零上传、本地内存 `< 1 µs` 匹配）；使用 `/ysproxy intel status|refresh|on|off`、`/ysproxy doctor` 自检或 `/ysproxy join <hubUrl> <token>` 接入联邦。后端位于正版转发代理之后时，请在 Paper `config.yml` 中开启 `federation.proxy-online-mode: true`。
 
 ### 核心命令速览
 
@@ -199,7 +207,8 @@ docker compose -f docker/docker-compose.yml exec sentinel-hub cat /data/bootstra
 | 命令 | 最低权限 | 说明 |
 | :--- | :--- | :--- |
 | `/report submit <玩家> <分类> <原因...>` | `yunqisentinel.report` | 指定事件分类提交带签名取证包的举报 |
-| `/ys wizard [tier <TIER_0..3> \| lang <zh_CN\|en_US>]` | `staff` / `owner` | 查看配置向导、切换隐私层级或中英文语言 |
+| `/ys wizard [tier <TIER_0..3> [confirm] \| lang <zh_CN\|en_US>]` | `staff` / `owner` | 查看配置向导、显式确认切换上报层级或切换语言 |
+| `/ys intel <status\|refresh\|on\|off\|reset-pin>` | `staff` / `admin` / `owner` | 查看/刷新/开关官方签名风险情报或重置本地 TOFU 锚点 |
 | `/ys join <hubUrl> <token> [clusterId]` | `yunqisentinel.owner` | 完成 Ed25519 所有权注册、固定 Hub 公钥与 STH |
 | `/ys inspect <世界> <x> <y> <z> [半径] [天数] [行为人]` | `yunqisentinel.staff` | 控制台或游戏内空间取证检索 |
 | `/ys report <玩家> <分类> <原因...>` | `yunqisentinel.admin` | 管理员发起分类签名取证举报 |
@@ -210,7 +219,7 @@ docker compose -f docker/docker-compose.yml exec sentinel-hub cat /data/bootstra
 | `/ys purge [天数]` | `yunqisentinel.owner` | 执行 O(1) 过期 `.yqseg` 文件段清理 |
 | `/ys simulate <tnt\|npc> <演员名> [次数] [privileged]` | `yunqisentinel.admin` | 安全合成演练（零真实方块改动），验证告警、熔断与上报链路 |
 | `/ys update` / `/ys reload` | `staff` / `admin` | 异步检查 GitHub 新版本 / 热重载 `config.yml` |
-| `/ysproxy status \| doctor \| ip \| join \| reload` | `yunqisentinel.admin` | Velocity 3.4+ 代理边缘状态、自检、IP 预检与接入（别名 `/ysv`） |
+| `/ysproxy status \| intel \| doctor \| ip \| join \| reload` | `yunqisentinel.admin` | Velocity 3.4+ 代理边缘状态、官方签名情报、自检、IP 预检与接入（别名 `/ysv`） |
 
 </details>
 

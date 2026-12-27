@@ -186,7 +186,7 @@ public final class EdgePolicyEvaluator {
         if (identity == null || !identity.isFederatable()) {
             return WantedPolicyDecision.allow("NON_FEDERATABLE_IDENTITY");
         }
-        if (!config.isFederationActive()) {
+        if (!config.isRiskScreeningActive()) {
             return WantedPolicyDecision.allow("FEDERATION_INACTIVE");
         }
         if (profile == null) {

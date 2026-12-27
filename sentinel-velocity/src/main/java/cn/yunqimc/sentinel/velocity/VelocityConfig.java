@@ -3,6 +3,7 @@ package cn.yunqimc.sentinel.velocity;
 import cn.yunqimc.sentinel.api.json.SentinelGson;
 import cn.yunqimc.sentinel.api.model.ConsentTier;
 import cn.yunqimc.sentinel.client.FederationClientConfig;
+import cn.yunqimc.sentinel.client.OfficialIntelConfig;
 import com.google.gson.JsonSyntaxException;
 
 import java.io.IOException;
@@ -17,10 +18,18 @@ import java.util.Objects;
 /**
  * Immutable configuration for the YunqiSentinel Velocity Edge Plugin ({@code <dataDir>/velocity-config.json}).
  *
- * <p>Follows strict privacy-by-design defaults: {@code federationEnabled = false},
- * {@code consentTier = TIER_0_LOCAL_ONLY} (zero federation network egress),
- * {@code egressAuditEnabled = true}, {@code blockSpamhausDrop = true},
- * {@code denyWantedLevelAtOrAbove = 4}, {@code autoRefreshIpFeeds = true}.
+ * <p>Follows strict privacy-by-design defaults:
+ * <ul>
+ *   <li>Fresh v1.1.0 installs enable pull-only, zero-upload {@code officialIntelEnabled = true} pointing
+ *       to {@value #DEFAULT_OFFICIAL_HUB_URL} (no invite code, no secrets, zero player/server uploads).</li>
+ *   <li>Legacy v1.0.0 {@code velocity-config.json} files omitting {@code officialIntelEnabled} preserve
+ *       legacy behavior by defaulting {@code officialIntelEnabled = false}.</li>
+ *   <li>{@code federationEnabled = false}, {@code consentTier = TIER_0_LOCAL_ONLY} (zero uploads by default).</li>
+ *   <li>Self-hosted federation deployments ({@code federationEnabled = true} with a custom {@code hubUrl})
+ *       NEVER phone home to the official Hub unless {@code officialIntelAllowWithCustomHub = true}.</li>
+ *   <li>Turning off {@code officialIntelEnabled}, {@code federationEnabled}, {@code autoRefreshIpFeeds},
+ *       and {@code updateCheckerEnabled} puts the proxy into 100% strictly offline mode.</li>
+ * </ul>
  */
 public record VelocityConfig(
         String serverName,
@@ -35,15 +44,65 @@ public record VelocityConfig(
         boolean blockSpamhausDrop,
         int denyWantedLevelAtOrAbove,
         boolean autoRefreshIpFeeds,
-        String githubMirror
+        String githubMirror,
+        boolean officialIntelEnabled,
+        String officialIntelHubUrl,
+        String officialIntelPinnedPublicKeyBase64,
+        int officialIntelRefreshSeconds,
+        boolean officialIntelVerifySth,
+        boolean officialIntelAllowWithCustomHub,
+        boolean updateCheckerEnabled
 ) {
     public static final String CONFIG_FILE_NAME = "velocity-config.json";
     public static final String DEFAULT_SERVER_NAME = "velocity-edge";
     public static final String DEFAULT_OPERATOR_CLUSTER_ID = "default-cluster";
     public static final String DEFAULT_LANGUAGE = "zh_CN";
+    public static final String DEFAULT_OFFICIAL_HUB_URL = OfficialIntelConfig.DEFAULT_OFFICIAL_HUB_URL;
     public static final int DEFAULT_DENY_WANTED_LEVEL = 4;
     public static final int MIN_DENY_WANTED_LEVEL = 1;
     public static final int MAX_DENY_WANTED_LEVEL = 6; // 6 disables automated deny while keeping alerts
+
+    /**
+     * Backwards-compatible v1.0.0 13-argument constructor (preserves legacy {@code officialIntelEnabled = false}).
+     */
+    public VelocityConfig(
+            String serverName,
+            String operatorClusterId,
+            String language,
+            boolean federationEnabled,
+            String hubUrl,
+            ConsentTier consentTier,
+            String enrollmentToken,
+            String hubPublicKeyBase64,
+            boolean egressAuditEnabled,
+            boolean blockSpamhausDrop,
+            int denyWantedLevelAtOrAbove,
+            boolean autoRefreshIpFeeds,
+            String githubMirror
+    ) {
+        this(
+                serverName,
+                operatorClusterId,
+                language,
+                federationEnabled,
+                hubUrl,
+                consentTier,
+                enrollmentToken,
+                hubPublicKeyBase64,
+                egressAuditEnabled,
+                blockSpamhausDrop,
+                denyWantedLevelAtOrAbove,
+                autoRefreshIpFeeds,
+                githubMirror,
+                false,
+                DEFAULT_OFFICIAL_HUB_URL,
+                "",
+                OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS,
+                true,
+                false,
+                true
+        );
+    }
 
     public VelocityConfig {
         serverName = (serverName == null || serverName.isBlank()) ? DEFAULT_SERVER_NAME : serverName.trim();
@@ -57,10 +116,28 @@ public record VelocityConfig(
         hubPublicKeyBase64 = (hubPublicKeyBase64 == null) ? "" : hubPublicKeyBase64.trim();
         denyWantedLevelAtOrAbove = normalizeDenyLevel(denyWantedLevelAtOrAbove);
         githubMirror = (githubMirror == null) ? "" : githubMirror.trim();
+        officialIntelHubUrl = normalizeHubUrl(
+                (officialIntelHubUrl == null || officialIntelHubUrl.isBlank())
+                        ? DEFAULT_OFFICIAL_HUB_URL
+                        : officialIntelHubUrl
+        );
+        officialIntelPinnedPublicKeyBase64 = (officialIntelPinnedPublicKeyBase64 == null)
+                ? ""
+                : officialIntelPinnedPublicKeyBase64.trim();
+        officialIntelRefreshSeconds = Math.max(
+                OfficialIntelConfig.MIN_REFRESH_INTERVAL_SECONDS,
+                Math.min(
+                        OfficialIntelConfig.MAX_REFRESH_INTERVAL_SECONDS,
+                        officialIntelRefreshSeconds <= 0
+                                ? OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS
+                                : officialIntelRefreshSeconds
+                )
+        );
     }
 
     /**
-     * Returns the safe, privacy-first default configuration (standalone local edge mode).
+     * Returns the v1.1.0 fresh-install configuration: out-of-the-box pull-only official signed risk
+     * intelligence with zero invite code, zero secrets, and zero player/server data uploaded.
      */
     public static VelocityConfig defaults() {
         return new VelocityConfig(
@@ -76,12 +153,47 @@ public record VelocityConfig(
                 true,
                 DEFAULT_DENY_WANTED_LEVEL,
                 true,
-                ""
+                "",
+                true,
+                DEFAULT_OFFICIAL_HUB_URL,
+                "",
+                OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS,
+                true,
+                false,
+                true
         );
     }
 
     /**
-     * Loads {@code <dataDir>/velocity-config.json}, or creates it with safe defaults on first run.
+     * Returns a strictly offline configuration with every outbound network feature disabled.
+     */
+    public static VelocityConfig strictlyOffline() {
+        return new VelocityConfig(
+                DEFAULT_SERVER_NAME,
+                DEFAULT_OPERATOR_CLUSTER_ID,
+                DEFAULT_LANGUAGE,
+                false,
+                "",
+                ConsentTier.TIER_0_LOCAL_ONLY,
+                "",
+                "",
+                true,
+                true,
+                DEFAULT_DENY_WANTED_LEVEL,
+                false,
+                "",
+                false,
+                DEFAULT_OFFICIAL_HUB_URL,
+                "",
+                OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS,
+                true,
+                false,
+                false
+        );
+    }
+
+    /**
+     * Loads {@code <dataDir>/velocity-config.json}, or creates it with v1.1.0 defaults on first run.
      */
     public static VelocityConfig loadOrCreate(Path dataDir) throws IOException {
         Objects.requireNonNull(dataDir, "dataDir");
@@ -130,7 +242,8 @@ public record VelocityConfig(
     }
 
     /**
-     * Parses a JSON configuration string while preserving safe defaults for any omitted fields.
+     * Parses a JSON configuration string while preserving legacy v1.0.0 safety:
+     * any existing config omitting {@code officialIntelEnabled} defaults it to {@code false}.
      */
     public static VelocityConfig fromJson(String json) {
         if (json == null || json.isBlank()) {
@@ -152,7 +265,7 @@ public record VelocityConfig(
     }
 
     /**
-     * Returns the effective consent tier enforced at runtime.
+     * Returns the effective consent tier enforced at runtime for federation uploads/queries.
      * When {@code federationEnabled} is {@code false}, this is ALWAYS {@link ConsentTier#TIER_0_LOCAL_ONLY}.
      */
     public ConsentTier effectiveConsentTier() {
@@ -168,10 +281,74 @@ public record VelocityConfig(
     }
 
     /**
-     * Returns the player-facing appeal URL if a Hub URL is configured, or an empty string otherwise.
+     * Returns {@code true} if the proxy is actively connected to a custom/self-hosted Federation Hub
+     * whose URL differs from the official intel Hub URL.
+     */
+    public boolean isUsingCustomSelfHostedHub() {
+        return isFederationActive()
+                && !OfficialIntelConfig.isSameHubOrOfficialPair(hubUrl, officialIntelHubUrl);
+    }
+
+    /**
+     * Effective runtime switch for pull-only official signed risk intelligence.
+     * Self-hosted federation hubs NEVER phone home unless {@code officialIntelAllowWithCustomHub} is true.
+     */
+    public boolean effectiveOfficialIntelEnabled() {
+        if (!officialIntelEnabled || officialIntelHubUrl.isEmpty()) {
+            return false;
+        }
+        if (isUsingCustomSelfHostedHub() && !officialIntelAllowWithCustomHub) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Returns {@code true} if either joined Federation or pull-only Official Signed Intel screening is active.
+     */
+    public boolean isRiskScreeningActive() {
+        return isFederationActive() || effectiveOfficialIntelEnabled();
+    }
+
+    /**
+     * Returns {@code true} when every outbound network feature is disabled (100% strictly offline).
+     */
+    public boolean isStrictlyOffline() {
+        return !effectiveOfficialIntelEnabled()
+                && !isFederationActive()
+                && !autoRefreshIpFeeds
+                && !updateCheckerEnabled;
+    }
+
+    /**
+     * Returns the player-facing appeal URL if a custom Hub URL is configured, or an empty string otherwise.
      */
     public String appealUrl() {
         return hubUrl.isEmpty() ? "" : hubUrl + "/#/appeals";
+    }
+
+    /**
+     * Returns the appeal URL for kick screens, falling back to the official intel Hub when active.
+     */
+    public String effectiveAppealUrl() {
+        if (!hubUrl.isEmpty()) {
+            return hubUrl + "/#/appeals";
+        }
+        if (effectiveOfficialIntelEnabled() && !officialIntelHubUrl.isEmpty()) {
+            return officialIntelHubUrl + "/#/appeals";
+        }
+        return "";
+    }
+
+    public OfficialIntelConfig toOfficialIntelConfig() {
+        return OfficialIntelConfig.builder()
+                .enabled(effectiveOfficialIntelEnabled())
+                .hubUrl(officialIntelHubUrl)
+                .pinnedHubPublicKeyBase64(officialIntelPinnedPublicKeyBase64)
+                .refreshIntervalSeconds(officialIntelRefreshSeconds)
+                .verifySth(officialIntelVerifySth)
+                .egressAuditEnabled(egressAuditEnabled)
+                .build();
     }
 
     /**
@@ -189,10 +366,31 @@ public record VelocityConfig(
                 .build();
     }
 
-    /**
-     * Returns a copy of this configuration updated after successful Hub enrollment.
-     * Clears the single-use {@code enrollmentToken} so consumed secrets are not left on disk.
-     */
+    public VelocityConfig withOfficialIntelEnabled(boolean enabled) {
+        return new VelocityConfig(
+                serverName,
+                operatorClusterId,
+                language,
+                federationEnabled,
+                hubUrl,
+                consentTier,
+                enrollmentToken,
+                hubPublicKeyBase64,
+                egressAuditEnabled,
+                blockSpamhausDrop,
+                denyWantedLevelAtOrAbove,
+                autoRefreshIpFeeds,
+                githubMirror,
+                enabled,
+                officialIntelHubUrl,
+                officialIntelPinnedPublicKeyBase64,
+                officialIntelRefreshSeconds,
+                officialIntelVerifySth,
+                officialIntelAllowWithCustomHub,
+                updateCheckerEnabled
+        );
+    }
+
     public VelocityConfig withFederationJoined(
             String newHubUrl,
             ConsentTier newTier,
@@ -201,12 +399,6 @@ public record VelocityConfig(
         return withFederationJoined(newHubUrl, newTier, newHubPublicKeyBase64, null, null);
     }
 
-    /**
-     * Returns a copy of this configuration updated after successful Hub enrollment.
-     * Clears the single-use {@code enrollmentToken} so consumed secrets are not left on disk,
-     * persists the Hub-confirmed {@code operatorClusterId} when provided, and adopts the
-     * Hub-returned {@code serverName} if this config still uses {@link #DEFAULT_SERVER_NAME}.
-     */
     public VelocityConfig withFederationJoined(
             String newHubUrl,
             ConsentTier newTier,
@@ -228,12 +420,18 @@ public record VelocityConfig(
                 && !newServerName.isBlank())
                 ? newServerName.trim()
                 : this.serverName;
+        String normalizedNewHub = normalizeHubUrl(newHubUrl);
+        boolean joinedCustom = !normalizedNewHub.isEmpty()
+                && !OfficialIntelConfig.isSameHubOrOfficialPair(normalizedNewHub, officialIntelHubUrl);
+        boolean nextOfficialIntelEnabled = (joinedCustom && !officialIntelAllowWithCustomHub)
+                ? false
+                : officialIntelEnabled;
         return new VelocityConfig(
                 effectiveServerName,
                 effectiveClusterId,
                 language,
                 true,
-                newHubUrl,
+                normalizedNewHub,
                 effectiveNewTier,
                 "",
                 effectiveHubPub,
@@ -241,7 +439,14 @@ public record VelocityConfig(
                 blockSpamhausDrop,
                 denyWantedLevelAtOrAbove,
                 autoRefreshIpFeeds,
-                githubMirror
+                githubMirror,
+                nextOfficialIntelEnabled,
+                officialIntelHubUrl,
+                officialIntelPinnedPublicKeyBase64,
+                officialIntelRefreshSeconds,
+                officialIntelVerifySth,
+                officialIntelAllowWithCustomHub,
+                updateCheckerEnabled
         );
     }
 
@@ -251,6 +456,8 @@ public record VelocityConfig(
                 + "serverName=" + serverName
                 + ", operatorClusterId=" + operatorClusterId
                 + ", language=" + language
+                + ", officialIntelEnabled=" + officialIntelEnabled
+                + ", officialIntelHubUrl=" + officialIntelHubUrl
                 + ", federationEnabled=" + federationEnabled
                 + ", hubUrl=" + hubUrl
                 + ", consentTier=" + consentTier
@@ -260,6 +467,7 @@ public record VelocityConfig(
                 + ", blockSpamhausDrop=" + blockSpamhausDrop
                 + ", denyWantedLevelAtOrAbove=" + denyWantedLevelAtOrAbove
                 + ", autoRefreshIpFeeds=" + autoRefreshIpFeeds
+                + ", updateCheckerEnabled=" + updateCheckerEnabled
                 + ", githubMirror=" + githubMirror
                 + ']';
     }
@@ -307,13 +515,19 @@ public record VelocityConfig(
     }
 
     /**
-     * Boxed Gson DTO ensuring missing JSON fields cleanly fall back to documented defaults
-     * rather than Java primitive zero/false values.
+     * Boxed Gson DTO ensuring missing JSON fields preserve legacy v1.0.0 safety
+     * ({@code officialIntelEnabled} defaults to {@code false} when omitted from an existing config file).
      */
     private static final class RawConfig {
         String serverName;
         String operatorClusterId;
         String language;
+        Boolean officialIntelEnabled;
+        String officialIntelHubUrl;
+        String officialIntelPinnedPublicKeyBase64;
+        Integer officialIntelRefreshSeconds;
+        Boolean officialIntelVerifySth;
+        Boolean officialIntelAllowWithCustomHub;
         Boolean federationEnabled;
         String hubUrl;
         String consentTier;
@@ -323,6 +537,7 @@ public record VelocityConfig(
         Boolean blockSpamhausDrop;
         Integer denyWantedLevelAtOrAbove;
         Boolean autoRefreshIpFeeds;
+        Boolean updateCheckerEnabled;
         String githubMirror;
 
         static RawConfig from(VelocityConfig cfg) {
@@ -330,6 +545,12 @@ public record VelocityConfig(
             raw.serverName = cfg.serverName();
             raw.operatorClusterId = cfg.operatorClusterId();
             raw.language = cfg.language();
+            raw.officialIntelEnabled = cfg.officialIntelEnabled();
+            raw.officialIntelHubUrl = cfg.officialIntelHubUrl();
+            raw.officialIntelPinnedPublicKeyBase64 = cfg.officialIntelPinnedPublicKeyBase64();
+            raw.officialIntelRefreshSeconds = cfg.officialIntelRefreshSeconds();
+            raw.officialIntelVerifySth = cfg.officialIntelVerifySth();
+            raw.officialIntelAllowWithCustomHub = cfg.officialIntelAllowWithCustomHub();
             raw.federationEnabled = cfg.federationEnabled();
             raw.hubUrl = cfg.hubUrl();
             raw.consentTier = cfg.consentTier().name();
@@ -339,6 +560,7 @@ public record VelocityConfig(
             raw.blockSpamhausDrop = cfg.blockSpamhausDrop();
             raw.denyWantedLevelAtOrAbove = cfg.denyWantedLevelAtOrAbove();
             raw.autoRefreshIpFeeds = cfg.autoRefreshIpFeeds();
+            raw.updateCheckerEnabled = cfg.updateCheckerEnabled();
             raw.githubMirror = cfg.githubMirror();
             return raw;
         }
@@ -357,7 +579,14 @@ public record VelocityConfig(
                     blockSpamhausDrop != null ? blockSpamhausDrop : true,
                     denyWantedLevelAtOrAbove != null ? denyWantedLevelAtOrAbove : DEFAULT_DENY_WANTED_LEVEL,
                     autoRefreshIpFeeds != null ? autoRefreshIpFeeds : true,
-                    githubMirror != null ? githubMirror : ""
+                    githubMirror != null ? githubMirror : "",
+                    officialIntelEnabled != null ? officialIntelEnabled : false,
+                    officialIntelHubUrl != null ? officialIntelHubUrl : DEFAULT_OFFICIAL_HUB_URL,
+                    officialIntelPinnedPublicKeyBase64 != null ? officialIntelPinnedPublicKeyBase64 : "",
+                    officialIntelRefreshSeconds != null ? officialIntelRefreshSeconds : OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS,
+                    officialIntelVerifySth != null ? officialIntelVerifySth : true,
+                    officialIntelAllowWithCustomHub != null ? officialIntelAllowWithCustomHub : false,
+                    updateCheckerEnabled != null ? updateCheckerEnabled : true
             );
         }
     }

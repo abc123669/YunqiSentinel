@@ -1413,3 +1413,221 @@ async fn p0_cross_node_frameup_overturn_breaker_bug_a_and_bug_b_and_appeal_state
 
     server.stop().await;
 }
+
+#[tokio::test]
+async fn signed_intel_feed_etag_offline_exclusion_overturn_and_path_prefix_routing() {
+    use yunqisentinel_hub::crypto::ed25519::decode_public_key_base64;
+    use yunqisentinel_hub::crypto::intel_feed;
+    use yunqisentinel_hub::models::SignedIntelFeed;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = HubConfig::for_test(dir.path()).unwrap();
+    // Simulate canonical production root domain deployment: https://sentinel.yunqimc.cn
+    // (must serve root /api/v1/* AND maintain built-in legacy /sentinel/api/v1/* compatibility!)
+    cfg.public_url = "https://sentinel.yunqimc.cn".to_string();
+    assert_eq!(cfg.base_path(), "");
+    assert_eq!(cfg.mount_prefixes(), vec!["/sentinel".to_string()]);
+
+    let server = SentinelHubServer::start(cfg).await.unwrap();
+    let base = server.base_url();
+    let prefixed_base = format!("{base}/sentinel");
+    let creds = server.service().bootstrap_credentials().unwrap().clone();
+    let hub_pub = decode_public_key_base64(&creds.hub_public_key_base64).unwrap();
+    let client = http_client();
+
+    // 1. Minimal public GET routes work BOTH at canonical root (/api/v1/...) AND legacy path (/sentinel/api/v1/...)!
+    for prefix in [&base, &prefixed_base] {
+        let h_resp = client.get(format!("{prefix}/api/v1/health")).send().await.unwrap();
+        assert_eq!(h_resp.status().as_u16(), 200);
+
+        let f_resp = client.get(format!("{prefix}/api/v1/intel/feed")).send().await.unwrap();
+        assert_eq!(f_resp.status().as_u16(), 200);
+        let etag = f_resp
+            .headers()
+            .get("etag")
+            .expect("ETag header present")
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(f_resp.headers().get("cache-control").is_some());
+        let feed: SignedIntelFeed = f_resp.json().await.unwrap();
+        assert!(intel_feed::verify_feed(&feed, Some(&hub_pub)));
+        assert_eq!(feed.entry_count, 0);
+
+        // Conditional If-None-Match -> 304 Not Modified
+        let nm_resp = client
+            .get(format!("{prefix}/api/v1/intel/feed"))
+            .header("If-None-Match", &etag)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(nm_resp.status().as_u16(), 304);
+
+        // STH & consistency proof accessible under prefix
+        let sth_resp = client.get(format!("{prefix}/api/v1/audit/sth")).send().await.unwrap();
+        assert_eq!(sth_resp.status().as_u16(), 200);
+    }
+
+    // Root /appeals redirects to /#/appeals while legacy /sentinel/appeals redirects to /sentinel/#/appeals
+    let no_redirect_client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let root_app_redir = no_redirect_client
+        .get(format!("{base}/appeals?reportId=rep_1"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(root_app_redir.status().as_u16(), 302);
+    assert_eq!(
+        root_app_redir.headers().get("location").unwrap().to_str().unwrap(),
+        "/#/appeals?reportId=rep_1"
+    );
+    let app_redir = no_redirect_client
+        .get(format!("{prefixed_base}/appeals?reportId=rep_1"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(app_redir.status().as_u16(), 302);
+    assert_eq!(
+        app_redir.headers().get("location").unwrap().to_str().unwrap(),
+        "/sentinel/#/appeals?reportId=rep_1"
+    );
+
+    // 2. Enroll server under prefixed URL with Hub-relative signed path AND verify legacy prefixed signed path!
+    let node = enroll_server(
+        &client,
+        &prefixed_base,
+        &creds.owner_token,
+        "Prefixed-Node-A",
+        "cluster-prefix-a",
+        GovernanceRole::MemberServer,
+    )
+    .await;
+
+    // Submit 1 Mojang online report (Hub-relative path "/api/v1/reports")
+    let online_griefer = PlayerIdentity {
+        namespace: IdentityNamespace::MojangOnline,
+        uuid: "069a79f4-44e9-4726-a5be-fca90e38aaf5".to_string(),
+        username: "FeedTargetOnline".to_string(),
+        local_server_id: String::new(),
+    };
+    let bnd_online = build_signed_bundle(&node, &online_griefer, IncidentCategory::TntAbuse, Severity::Severe, false, "Online grief");
+    let sub_online: ReportSubmissionResponse = post_signed(
+        &client,
+        &prefixed_base,
+        &node,
+        "/api/v1/reports",
+        &serde_json::to_string(&json!({
+            "reportId": "rpt_feed_online",
+            "target": online_griefer,
+            "category": "TNT_ABUSE",
+            "severity": "SEVERE",
+            "evidenceTier": "E1_TELEMETRY",
+            "reason": "Online TNT grief",
+            "bundle": bnd_online
+        }))
+        .unwrap(),
+    )
+    .await
+    .json()
+    .await
+    .unwrap();
+
+    // Submit 1 OFFLINE_LOCAL report signed with legacy prefixed path "/sentinel/api/v1/reports" -> MUST ALSO authenticate,
+    // AND MUST NEVER appear in /api/v1/intel/feed!
+    let offline_player = PlayerIdentity {
+        namespace: IdentityNamespace::OfflineLocal,
+        uuid: "11111111-2222-3333-4444-555555555555".to_string(),
+        username: "OfflineNeverInFeed".to_string(),
+        local_server_id: node.key_id.clone(),
+    };
+    let bnd_offline = build_signed_bundle(&node, &offline_player, IncidentCategory::TntAbuse, Severity::Severe, false, "Offline grief");
+    let offline_body = serde_json::to_string(&json!({
+        "reportId": "rpt_feed_offline",
+        "target": offline_player,
+        "category": "TNT_ABUSE",
+        "severity": "SEVERE",
+        "evidenceTier": "E1_TELEMETRY",
+        "reason": "Offline local only",
+        "bundle": bnd_offline
+    }))
+    .unwrap();
+    let legacy_signed_headers = yunqisentinel_hub::crypto::request_signer::sign_request(
+        &node.key_pair,
+        &node.key_id,
+        "POST",
+        "/sentinel/api/v1/reports",
+        offline_body.as_bytes(),
+        now_epoch_sec(),
+        yunqisentinel_hub::crypto::ed25519::random_nonce_b64url(16),
+    )
+    .unwrap();
+    let mut legacy_req = client
+        .post(format!("{prefixed_base}/api/v1/reports"))
+        .header("Content-Type", "application/json")
+        .body(offline_body);
+    for (k, v) in legacy_signed_headers.to_map() {
+        legacy_req = legacy_req.header(k, v);
+    }
+    let legacy_resp = legacy_req.send().await.unwrap();
+    assert_eq!(
+        legacy_resp.status().as_u16(),
+        201,
+        "Legacy v1.0.0 prefixed signing path must remain compatible"
+    );
+
+    // 3. Fetch signed intel feed: MUST contain ONLY online_griefer, NEVER offline_player!
+    let feed_after_submit: SignedIntelFeed = client
+        .get(format!("{prefixed_base}/api/v1/intel/feed"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(intel_feed::verify_feed(&feed_after_submit, Some(&hub_pub)));
+    assert_eq!(feed_after_submit.entry_count, 1);
+    assert_eq!(feed_after_submit.entries[0].identity.uuid, online_griefer.uuid);
+    assert_eq!(feed_after_submit.entries[0].latest_report_id, "rpt_feed_online");
+
+    // 4. Appeal + OVERTURN -> online_griefer disappears from signed intel feed immediately!
+    let apl: AppealCase = client
+        .post(format!("{prefixed_base}/api/v1/appeals"))
+        .json(&json!({
+            "reportId": "rpt_feed_online",
+            "appealToken": sub_online.appeal_token,
+            "statement": "False report"
+        }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(
+        client
+            .post(format!("{prefixed_base}/api/v1/appeals/{}/resolve", apl.appeal_id))
+            .bearer_auth(&creds.reviewer_token)
+            .json(&json!({"decision": "OVERTURN", "verdictNote": "Cleared"}))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .as_u16(),
+        200
+    );
+
+    let feed_after_overturn: SignedIntelFeed = client
+        .get(format!("{prefixed_base}/api/v1/intel/feed"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(intel_feed::verify_feed(&feed_after_overturn, Some(&hub_pub)));
+    assert_eq!(feed_after_overturn.entry_count, 0, "Overturned report must vanish from signed intel feed");
+
+    server.stop().await;
+}

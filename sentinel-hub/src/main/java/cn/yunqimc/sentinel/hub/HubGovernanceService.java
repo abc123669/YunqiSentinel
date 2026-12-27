@@ -12,6 +12,7 @@ import cn.yunqimc.sentinel.api.model.FederationReport;
 import cn.yunqimc.sentinel.api.model.GovernanceRole;
 import cn.yunqimc.sentinel.api.model.IdentityNamespace;
 import cn.yunqimc.sentinel.api.model.IncidentCategory;
+import cn.yunqimc.sentinel.api.model.IntelFeedEntry;
 import cn.yunqimc.sentinel.api.model.IpCategory;
 import cn.yunqimc.sentinel.api.model.IpRiskVerdict;
 import cn.yunqimc.sentinel.api.model.PlayerIdentity;
@@ -21,11 +22,14 @@ import cn.yunqimc.sentinel.api.model.ReviewVote;
 import cn.yunqimc.sentinel.api.model.RiskProfile;
 import cn.yunqimc.sentinel.api.model.ServerNodeInfo;
 import cn.yunqimc.sentinel.api.model.Severity;
+import cn.yunqimc.sentinel.api.model.SignedIntelFeed;
 import cn.yunqimc.sentinel.api.model.SignedTreeHead;
+import cn.yunqimc.sentinel.api.model.WantedLevel;
 import cn.yunqimc.sentinel.crypto.CanonicalJson;
 import cn.yunqimc.sentinel.crypto.CryptoUtils;
 import cn.yunqimc.sentinel.crypto.Ed25519KeyManager;
 import cn.yunqimc.sentinel.crypto.EvidenceBundleCrypto;
+import cn.yunqimc.sentinel.crypto.IntelFeedCrypto;
 import cn.yunqimc.sentinel.crypto.MerkleAuditLog;
 import cn.yunqimc.sentinel.crypto.ReplayGuard;
 import cn.yunqimc.sentinel.ipdb.DualStackIpIndex;
@@ -1227,6 +1231,60 @@ public final class HubGovernanceService implements AutoCloseable {
         );
 
         return new HubModels.PlayerRiskLookupResponse(profile, reports, punishments);
+    }
+
+    public record SignedIntelFeedEnvelope(SignedIntelFeed feed, String etag) {}
+
+    public synchronized SignedIntelFeedEnvelope getSignedIntelFeed() {
+        long now = nowEpochSec();
+        List<String> keys = db.listActiveFederatableTargetKeys();
+        List<IntelFeedEntry> entries = new ArrayList<>(keys.size());
+        for (String key : keys) {
+            HubModels.PlayerRiskLookupResponse lookup = evaluatePlayerRisk(key, null);
+            RiskProfile profile = lookup.profile();
+            if (profile == null || profile.identity() == null || !profile.identity().isFederatable()) {
+                continue;
+            }
+            if (profile.wantedLevel() == WantedLevel.L0_CLEAN && profile.dynamicRisk() <= 0.0) {
+                continue;
+            }
+            String latestReportId = lookup.reports().stream()
+                    .filter(r -> r.status() != ReportStatus.REJECTED && r.status() != ReportStatus.OVERTURNED)
+                    .map(FederationReport::reportId)
+                    .findFirst()
+                    .orElse("");
+            entries.add(new IntelFeedEntry(
+                    profile.identity(),
+                    profile.trustScore(),
+                    profile.dynamicRisk(),
+                    profile.federatedRisk(),
+                    profile.evasionRisk(),
+                    profile.wantedLevel(),
+                    profile.activeStrikeCount(),
+                    profile.corroboratingClusters(),
+                    profile.evaluatedAtEpochSec(),
+                    profile.explanations(),
+                    latestReportId
+            ));
+        }
+
+        long treeSize = auditLog.treeSize();
+        String rootHash = auditLog.rootHashHex();
+        SignedIntelFeed feed = IntelFeedCrypto.signFeed(
+                hubIdentity.privateKey(),
+                hubIdentity.publicKey(),
+                hubOrigin(),
+                hubIdentity.keyId(),
+                config.hubName(),
+                now,
+                now + 86_400L,
+                treeSize,
+                rootHash,
+                entries
+        );
+        String shortSha = feed.entriesSha256().substring(0, Math.min(16, feed.entriesSha256().length()));
+        String etag = "\"ys-feed-" + treeSize + "-" + shortSha + "\"";
+        return new SignedIntelFeedEnvelope(feed, etag);
     }
 
     private static boolean hasStewardAuthority(

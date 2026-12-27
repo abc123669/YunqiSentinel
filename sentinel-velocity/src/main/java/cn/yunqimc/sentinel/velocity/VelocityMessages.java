@@ -50,8 +50,9 @@ public final class VelocityMessages {
         if (config.isChinese()) {
             return render(
                     PREFIX + "<white>Velocity 边缘防护指令帮助</white>\n"
-                            + "<gray>  • </gray><aqua>/ysproxy status</aqua> <dark_gray>-</dark_gray> <gray>查看边缘节点状态、IP库与联防状态</gray>\n"
-                            + "<gray>  • </gray><aqua>/ysproxy doctor</aqua> <dark_gray>-</dark_gray> <gray>运行自检（配置/密钥/IP库/Hub连通性/STH）</gray>\n"
+                            + "<gray>  • </gray><aqua>/ysproxy status</aqua> <dark_gray>-</dark_gray> <gray>查看边缘节点状态、官方情报、IP库与联防状态</gray>\n"
+                            + "<gray>  • </gray><aqua>/ysproxy intel \\<status|refresh|on|off|reset-pin></aqua> <dark_gray>-</dark_gray> <gray>管理官方签名风险情报（只读零上传）</gray>\n"
+                            + "<gray>  • </gray><aqua>/ysproxy doctor</aqua> <dark_gray>-</dark_gray> <gray>运行自检（配置/密钥/官方情报/IP库/Hub连通性/STH）</gray>\n"
                             + "<gray>  • </gray><aqua>/ysproxy ip \\<address></aqua> <dark_gray>-</dark_gray> <gray>查询 IPv4/IPv6 离线情报与边缘策略</gray>\n"
                             + "<gray>  • </gray><aqua>/ysproxy ip refresh</aqua> <dark_gray>-</dark_gray> <gray>立即异步刷新开放 IP 情报源</gray>\n"
                             + "<gray>  • </gray><aqua>/ysproxy join \\<hubUrl> \\<enrollmentToken></aqua> <dark_gray>-</dark_gray> <gray>加入联防 Hub</gray>\n"
@@ -60,8 +61,9 @@ public final class VelocityMessages {
         }
         return render(
                 PREFIX + "<white>Velocity Edge Protection Commands</white>\n"
-                        + "<gray>  • </gray><aqua>/ysproxy status</aqua> <dark_gray>-</dark_gray> <gray>Show edge node, IPDB, and federation status</gray>\n"
-                        + "<gray>  • </gray><aqua>/ysproxy doctor</aqua> <dark_gray>-</dark_gray> <gray>Run self-diagnostics (config/keys/IPDB/Hub/STH)</gray>\n"
+                        + "<gray>  • </gray><aqua>/ysproxy status</aqua> <dark_gray>-</dark_gray> <gray>Show edge node, official intel, IPDB, and federation status</gray>\n"
+                        + "<gray>  • </gray><aqua>/ysproxy intel \\<status|refresh|on|off|reset-pin></aqua> <dark_gray>-</dark_gray> <gray>Manage official signed risk intel (pull-only, zero upload)</gray>\n"
+                        + "<gray>  • </gray><aqua>/ysproxy doctor</aqua> <dark_gray>-</dark_gray> <gray>Run self-diagnostics (config/keys/intel/IPDB/Hub/STH)</gray>\n"
                         + "<gray>  • </gray><aqua>/ysproxy ip \\<address></aqua> <dark_gray>-</dark_gray> <gray>Query offline IPv4/IPv6 intel & edge policy</gray>\n"
                         + "<gray>  • </gray><aqua>/ysproxy ip refresh</aqua> <dark_gray>-</dark_gray> <gray>Trigger async refresh of open IP feeds</gray>\n"
                         + "<gray>  • </gray><aqua>/ysproxy join \\<hubUrl> \\<enrollmentToken></aqua> <dark_gray>-</dark_gray> <gray>Enroll with Federation Hub</gray>\n"
@@ -177,11 +179,11 @@ public final class VelocityMessages {
         String riskStr = String.format(Locale.ROOT, "%.1f", decision.dynamicRisk());
         String trustStr = String.format(Locale.ROOT, "%.1f", decision.trustScore());
         String uuidStr = profile.identity() != null ? profile.identity().uuid() : "";
-        String appealInfo = config.appealUrl().isEmpty()
+        String appealInfo = config.effectiveAppealUrl().isEmpty()
                 ? (config.isChinese()
                         ? "请凭您的 UUID 联系服务器管理团队或联盟仲裁通道提交申诉。"
                         : "Please contact the server staff or federation council with your UUID to appeal.")
-                : config.appealUrl();
+                : config.effectiveAppealUrl();
 
         if (config.isChinese()) {
             return render(
@@ -543,6 +545,73 @@ public final class VelocityMessages {
                 ? PREFIX + "<red>重载配置失败：</red><white><err></white>"
                 : PREFIX + "<red>Configuration reload failed: </red><white><err></white>";
         return render(tpl, Placeholder.unparsed("err", safe(error, "unknown error")));
+    }
+
+    public static Component intelStatus(
+            VelocityConfig config,
+            cn.yunqimc.sentinel.client.OfficialIntelClient.IntelStatusSnapshot st
+    ) {
+        String state = config.effectiveOfficialIntelEnabled()
+                ? (config.isChinese() ? "已开启 (只读拉取、零上传)" : "ENABLED (Pull-Only, Zero Upload)")
+                : (config.isUsingCustomSelfHostedHub()
+                        ? (config.isChinese() ? "已自动停用 (自建 Hub 绝不回连)" : "AUTO-DISABLED (Self-Hosted Hub)")
+                        : (config.isChinese() ? "已关闭" : "DISABLED"));
+        String tpl = config.isChinese()
+                ? PREFIX + "<white>官方签名风险情报：</white><aqua><state></aqua>\n"
+                        + "<gray>  情报源：</gray><white><url></white> <dark_gray>|</dark_gray> <gray>信任模式：</gray><yellow><trust></yellow> (<kid>)\n"
+                        + "<gray>  缓存条目：</gray><green><cnt></green> <dark_gray>|</dark_gray> <gray>STH：</gray><aqua><tree></aqua> <dark_gray>|</dark_gray> <gray>同步：</gray><white><sync></white> (<msg>)"
+                : PREFIX + "<white>Official Signed Intel: </white><aqua><state></aqua>\n"
+                        + "<gray>  Source: </gray><white><url></white> <dark_gray>|</dark_gray> <gray>Trust: </gray><yellow><trust></yellow> (<kid>)\n"
+                        + "<gray>  Cached Entries: </gray><green><cnt></green> <dark_gray>|</dark_gray> <gray>STH: </gray><aqua><tree></aqua> <dark_gray>|</dark_gray> <gray>Sync: </gray><white><sync></white> (<msg>)";
+        return render(
+                tpl,
+                Placeholder.unparsed("state", state),
+                Placeholder.unparsed("url", config.officialIntelHubUrl()),
+                Placeholder.unparsed("trust", st != null ? st.trustMode().name() : "UNPINNED"),
+                Placeholder.unparsed("kid", st != null && !st.pinnedHubKeyId().isEmpty() ? st.pinnedHubKeyId() : "-"),
+                Placeholder.unparsed("cnt", st != null ? Integer.toString(st.cachedEntryCount()) : "0"),
+                Placeholder.unparsed("tree", st != null ? Long.toString(st.auditTreeSize()) : "0"),
+                Placeholder.unparsed("sync", st != null ? st.lastSyncStatus().name() : "DISABLED"),
+                Placeholder.unparsed("msg", st != null ? safe(st.lastMessage(), "-") : "-")
+        );
+    }
+
+    public static Component intelSyncResult(
+            VelocityConfig config,
+            cn.yunqimc.sentinel.client.OfficialIntelClient.SyncResult res
+    ) {
+        String tpl = res.ok()
+                ? (config.isChinese()
+                        ? PREFIX + "<green>官方签名风险情报同步完成 [<st>]：</green><white>条目=<cnt>, Hub=<kid>, treeSize=<tree></white> (<msg>)"
+                        : PREFIX + "<green>Official signed intel synced [<st>]: </green><white>entries=<cnt>, hub=<kid>, treeSize=<tree></white> (<msg>)")
+                : (config.isChinese()
+                        ? PREFIX + "<yellow>官方签名风险情报未更新 [<st>]：</yellow><white><msg></white>"
+                        : PREFIX + "<yellow>Official signed intel sync did not update [<st>]: </yellow><white><msg></white>");
+        return render(
+                tpl,
+                Placeholder.unparsed("st", res.status().name()),
+                Placeholder.unparsed("cnt", Integer.toString(res.entryCount())),
+                Placeholder.unparsed("kid", safe(res.hubKeyId(), "-")),
+                Placeholder.unparsed("tree", Long.toString(res.auditTreeSize())),
+                Placeholder.unparsed("msg", safe(res.message(), "-"))
+        );
+    }
+
+    public static Component intelToggled(VelocityConfig config, boolean enabled) {
+        String tpl = enabled
+                ? (config.isChinese()
+                        ? PREFIX + "<green>已开启官方签名风险情报接收（只读零上传）并保存到 velocity-config.json。</green>"
+                        : PREFIX + "<green>Enabled official signed risk intel (pull-only, zero upload) and saved velocity-config.json.</green>")
+                : (config.isChinese()
+                        ? PREFIX + "<green>已彻底关闭官方签名风险情报接收并保存到 velocity-config.json。</green>"
+                        : PREFIX + "<green>Disabled official signed risk intel and saved velocity-config.json.</green>");
+        return render(tpl);
+    }
+
+    public static Component intelPinReset(VelocityConfig config) {
+        return render(config.isChinese()
+                ? PREFIX + "<yellow>已清除官方情报本地 TOFU 公钥与 STH 固定记录，下次同步将重新验证并固定。</yellow>"
+                : PREFIX + "<yellow>Cleared local official intel TOFU key & STH pin; next sync will re-verify and pin.</yellow>");
     }
 
     public static Component doctorStarted(VelocityConfig config) {

@@ -42,7 +42,7 @@ public record HubConfig(
     public static final String DEFAULT_CORS_ALLOW_ORIGIN = "*";
     public static final int DEFAULT_IP_REFRESH_MINUTES = 360;
     public static final int DEFAULT_REVIEW_QUORUM = 1;
-    public static final String HUB_VERSION = "1.0.0";
+    public static final String HUB_VERSION = "1.1.0";
 
     private static final String CONFIG_FILENAME = "hub.properties";
     private static final String PASSPHRASE_FILENAME = ".hub-key-passphrase";

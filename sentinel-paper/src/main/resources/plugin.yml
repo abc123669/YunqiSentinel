@@ -1,5 +1,5 @@
 name: YunqiSentinel
-version: '1.0.0'
+version: '1.1.0'
 main: cn.yunqimc.sentinel.paper.YunqiSentinelPlugin
 api-version: '1.21'
 folia-supported: true

@@ -221,8 +221,27 @@ public final class SentinelHubServer implements AutoCloseable {
             ctx.status(500).json(Map.of("error", "Internal Hub error", "status", 500));
         });
 
-        // ---- Health & Auth ----
+        // ---- Health, Public Signed Intel Feed & Auth ----
         javalin.get("/api/v1/health", ctx -> ctx.json(service.getHealth()));
+
+        javalin.get("/api/v1/intel/feed", ctx -> {
+            HubGovernanceService.SignedIntelFeedEnvelope env = service.getSignedIntelFeed();
+            ctx.header("ETag", env.etag());
+            ctx.header("Cache-Control", "public, max-age=60");
+            ctx.header("X-YS-Feed-Schema", "1");
+            String inm = ctx.header("If-None-Match");
+            if (inm != null && !inm.isBlank()) {
+                String target = env.etag().trim();
+                for (String part : inm.split(",")) {
+                    String cand = part.trim();
+                    if ("*".equals(cand) || target.equals(cand) || target.equals(cand.replaceFirst("^W/", ""))) {
+                        ctx.status(304);
+                        return;
+                    }
+                }
+            }
+            ctx.json(env.feed());
+        });
 
         javalin.post("/api/v1/auth/verify", ctx -> {
             HubModels.AuthPrincipal principal = authenticate(ctx, true);

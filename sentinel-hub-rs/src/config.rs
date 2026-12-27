@@ -10,7 +10,8 @@ pub const DEFAULT_HUB_NAME: &str = "YunqiSentinel Federation Hub";
 pub const DEFAULT_CORS_ALLOW_ORIGIN: &str = "*";
 pub const DEFAULT_IP_REFRESH_MINUTES: i32 = 360;
 pub const DEFAULT_REVIEW_QUORUM: i32 = 1;
-pub const HUB_VERSION: &str = "1.0.0";
+pub const HUB_VERSION: &str = "1.1.0";
+pub const LEGACY_COMPAT_BASE_PATH: &str = "/sentinel";
 
 const CONFIG_FILENAME: &str = "hub.properties";
 const PASSPHRASE_FILENAME: &str = ".hub-key-passphrase";
@@ -132,6 +133,36 @@ impl HubConfig {
     pub fn is_sqlite(&self) -> bool {
         let lower = self.db_url.to_ascii_lowercase();
         lower.starts_with("jdbc:sqlite:") || lower.starts_with("sqlite:")
+    }
+
+    /// Extracts the normalized URL path prefix from `public_url` (or `YS_BASE_PATH` override),
+    /// e.g. `https://sentinel.yunqimc.cn` -> `""`, `https://yunqimc.cn/sentinel` -> `"/sentinel"`,
+    /// `http://localhost:18080` -> `""`.
+    pub fn base_path(&self) -> String {
+        if let Ok(explicit) = std::env::var("YS_BASE_PATH") {
+            let norm = normalize_base_path(&explicit);
+            if !norm.is_empty() {
+                return norm;
+            }
+        }
+        extract_url_path_prefix(&self.public_url)
+    }
+
+    /// Returns all non-empty URL path prefixes that should be mounted alongside root (`/`):
+    /// - The configured `base_path()` (when non-empty), AND
+    /// - The legacy `/sentinel` compatibility prefix so root-domain deployments
+    ///   (`https://sentinel.yunqimc.cn`) remain seamlessly compatible with legacy `/sentinel/*`
+    ///   reverse proxies and v1.0.0 clients.
+    pub fn mount_prefixes(&self) -> Vec<String> {
+        let mut prefixes = Vec::with_capacity(2);
+        let primary = self.base_path();
+        if !primary.is_empty() {
+            prefixes.push(primary);
+        }
+        if !prefixes.iter().any(|p| p == LEGACY_COMPAT_BASE_PATH) {
+            prefixes.push(LEGACY_COMPAT_BASE_PATH.to_string());
+        }
+        prefixes
     }
 
     pub fn with_effective_port(&self, bound_port: u16) -> Self {
@@ -464,6 +495,40 @@ fn normalize_public_url(url: &str, port: u16) -> String {
         base.pop();
     }
     base
+}
+
+pub fn extract_url_path_prefix(url: &str) -> String {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let after_scheme = match trimmed.find("://") {
+        Some(idx) => &trimmed[idx + 3..],
+        None => trimmed,
+    };
+    let Some(slash_idx) = after_scheme.find('/') else {
+        return String::new();
+    };
+    let path_part = &after_scheme[slash_idx..];
+    let without_query = path_part
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("");
+    normalize_base_path(without_query)
+}
+
+pub fn normalize_base_path(raw: &str) -> String {
+    let mut s = raw.trim().to_string();
+    while s.ends_with('/') {
+        s.pop();
+    }
+    if s.is_empty() {
+        return String::new();
+    }
+    if !s.starts_with('/') {
+        s.insert(0, '/');
+    }
+    s
 }
 
 fn require_arg_value(args: &[String], index: usize, flag: &str) -> Result<String, String> {

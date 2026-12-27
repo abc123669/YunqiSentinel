@@ -71,10 +71,12 @@ class VelocityMessagesAndCommandTest {
     @Test
     void commandTabSuggestionsCoverAllSubcommands() {
         List<String> root = YsProxyCommand.suggestForArgs(new String[]{});
-        assertEquals(List.of("status", "doctor", "ip", "join", "reload", "help"), root);
+        assertEquals(List.of("status", "intel", "doctor", "ip", "join", "reload", "help"), root);
 
         assertEquals(List.of("doctor"), YsProxyCommand.suggestForArgs(new String[]{"do"}));
         assertEquals(List.of("refresh"), YsProxyCommand.suggestForArgs(new String[]{"ip", "ref"}));
+        assertEquals(List.of("status", "refresh", "on", "off", "reset-pin"),
+                YsProxyCommand.suggestForArgs(new String[]{"intel", ""}));
         assertEquals(List.of(), YsProxyCommand.suggestForArgs(new String[]{"status", "extra"}));
     }
 

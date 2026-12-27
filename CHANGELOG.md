@@ -11,6 +11,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.0] - 2026-12-28
+
+Out-of-the-box **Officially Signed Risk Intelligence (Pull-Only, Zero-Upload)** at `https://sentinel.yunqimc.cn`, **Rust Standalone Hub**, and **Legacy `/sentinel` Reverse-Proxy Path-Prefix Compatibility**.
+
+### Added
+- **Signed Risk Intelligence Feed Protocol (`YS-INTEL-FEED-V1`)**:
+  - New DTOs `IntelFeedEntry` and `SignedIntelFeed` in `sentinel-api`, plus deterministic Ed25519 + RFC 8785 JCS signing/verification in `sentinel-crypto` (`IntelFeedCrypto`) and `sentinel-hub-rs` (`crypto::intel_feed`).
+  - New public read-only endpoint `GET /api/v1/intel/feed` on both Rust Hub (`sentinel-hub-rs`) and Java Hub (`sentinel-hub`) with in-memory snapshot caching, `ETag` / `If-None-Match` (`304 Not Modified`), `Cache-Control: public, max-age=60`, strict `OFFLINE_LOCAL` exclusion, and immediate clearance on `REJECTED` / `OVERTURNED` verdicts.
+- **Zero-Upload Pull-Only Client (`OfficialIntelClient` in `sentinel-client`)**:
+  - Holds zero server keypairs, zero server key IDs, and zero secrets; issues strictly anonymous `GET` requests to only 4 minimal public routes (`/api/v1/health`, `/api/v1/intel/feed`, `/api/v1/audit/sth`, `/api/v1/audit/consistency`).
+  - Verifies Ed25519 feed signatures, enforces HTTPS-only remote transport, supports explicit public-key pinning or HTTPS Trust-On-First-Use (`official-intel-trust-pin.json`), verifies RFC 9162 STH consistency (`official-intel-sth-pin.json`), defends against rollback/key-substitution/equivocation, caches verified feeds atomically on disk (`official-intel-cache.json`) for instant offline restarts, serves login lookups in lock-free O(1) RAM (`< 1 µs`, zero login network I/O), and applies exponential backoff on network outages.
+- **Root Domain (`https://sentinel.yunqimc.cn`) & Legacy `/sentinel` Path-Prefix Compatibility**:
+  - Rust Hub supports root deployments (`--public-url https://sentinel.yunqimc.cn`) alongside built-in `/sentinel/*` legacy compatibility and custom `--public-url` / `YS_BASE_PATH` prefixes, serving both prefix-stripped (`/api/v1/*`) and prefix-preserved (`/sentinel/api/v1/*`) requests, prefix-aware `/appeals` redirects, and verifying both v1.1.0 Hub-relative and legacy v1.0.0 prefixed Ed25519 request signatures.
+  - `FederationClient` now signs canonical Hub-relative API paths (`/api/v1/...`) so `/ys join`, `/ys report`, and punishment sync work cleanly behind path-prefixed reverse proxies.
+- **Paper & Velocity v1.1.0 Out-of-the-Box UX & Privacy Controls**:
+  - Fresh installs enable pull-only `official-intel` (`https://sentinel.yunqimc.cn`, compatible with legacy `https://yunqimc.cn/sentinel` configs) with zero invite code, zero embedded secrets, and zero player/server uploads; `federation.enabled` remains `false` (`TIER_0_LOCAL_ONLY`).
+  - One-time bilingual first-run privacy notice in console and to the first joining owner/admin (persisted across restarts).
+  - Explicit owner confirmation (`confirm`) required when enabling `TIER_2` / `TIER_3` evidence upload via `/ys wizard tier`.
+  - New admin commands `/ys intel <status|refresh|on|off|reset-pin>` (Paper) and `/ysproxy intel <status|refresh|on|off|reset-pin>` (Velocity), plus `updateCheckerEnabled` switch in `VelocityConfig` for 100% strictly offline mode.
+  - **Legacy Config Preservation & Self-Hosted Isolation**: Existing `v1.0.0` `config.yml` and `velocity-config.json` files omitting `official-intel` strictly keep it disabled (`false`); servers joined to custom/self-hosted Hubs automatically disable official intel and never phone home.
+- **Rust Standalone Hub (`sentinel-hub-rs`) & Minimal Public Route Guide**:
+  - Ultra-lightweight Rust Hub binary (`7.98 MiB`, `~8.9 MiB` idle VmRSS, `106 ms` startup) with 100% wire/crypto/schema/WebUI/data-dir parity.
+  - Added bilingual [docs/PUBLIC_ROUTES.md](docs/PUBLIC_ROUTES.md) with the minimal 4-route public exposure checklist and Nginx reverse-proxy template.
+
+---
+
 ## [1.0.0] - 2026-12-27
 
 Initial open-source public release of **YunqiSentinel** under the **Mozilla Public License 2.0 (MPL-2.0)**.

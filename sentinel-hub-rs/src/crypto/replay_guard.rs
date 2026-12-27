@@ -132,13 +132,28 @@ impl ReplayGuard {
     where
         F: FnOnce(&str) -> Option<[u8; 32]>,
     {
+        let paths = [path.to_string()];
+        self.verify_headers_any_path(method, &paths, body, headers, key_lookup)
+    }
+
+    pub fn verify_headers_any_path<F>(
+        &self,
+        method: &str,
+        candidate_paths: &[String],
+        body: &[u8],
+        headers: &HeaderMap,
+        key_lookup: F,
+    ) -> VerifyResult
+    where
+        F: FnOnce(&str) -> Option<[u8; 32]>,
+    {
         let Some(parsed) = SignedHeaders::from_header_map(headers) else {
             return VerifyResult::reject(
                 RejectReason::MissingHeaders,
                 "Missing or malformed X-YS-* authentication headers",
             );
         };
-        self.verify(method, path, body, &parsed, key_lookup)
+        self.verify_any_path(method, candidate_paths, body, &parsed, key_lookup)
     }
 
     /// Executes cheap O(1) Stage 1 (timestamp) & Stage 2 (body SHA-256) checks BEFORE any DB key lookup.
@@ -208,8 +223,27 @@ impl ReplayGuard {
     where
         F: FnOnce(&str) -> Option<[u8; 32]>,
     {
+        let paths = [path.to_string()];
+        self.verify_any_path(method, &paths, body, headers, key_lookup)
+    }
+
+    /// Verifies signed headers against one or more equivalent canonical request paths
+    /// (e.g. Hub-relative `/api/v1/...` and reverse-proxy prefixed `/sentinel/api/v1/...`)
+    /// without double-consuming the replay nonce.
+    pub fn verify_any_path<F>(
+        &self,
+        method: &str,
+        candidate_paths: &[String],
+        body: &[u8],
+        headers: &SignedHeaders,
+        key_lookup: F,
+    ) -> VerifyResult
+    where
+        F: FnOnce(&str) -> Option<[u8; 32]>,
+    {
         if method.trim().is_empty()
-            || path.trim().is_empty()
+            || candidate_paths.is_empty()
+            || candidate_paths.iter().all(|p| p.trim().is_empty())
             || headers.key_id.trim().is_empty()
             || headers.nonce.trim().is_empty()
             || headers.body_sha256_hex.trim().is_empty()
@@ -259,17 +293,29 @@ impl ReplayGuard {
         }
 
         // Stage 3: Ed25519 signature verification (lazy key lookup)
-        let canonical = match build_canonical_request(
-            method,
-            path,
-            &headers.key_id,
-            ts,
-            &headers.nonce,
-            &actual_body_sha,
-        ) {
-            Ok(c) => c,
-            Err(e) => return VerifyResult::reject(RejectReason::MissingHeaders, e),
-        };
+        let mut canonicals = Vec::with_capacity(candidate_paths.len());
+        for p in candidate_paths {
+            if p.trim().is_empty() {
+                continue;
+            }
+            match build_canonical_request(
+                method,
+                p,
+                &headers.key_id,
+                ts,
+                &headers.nonce,
+                &actual_body_sha,
+            ) {
+                Ok(c) => canonicals.push(c),
+                Err(e) => return VerifyResult::reject(RejectReason::MissingHeaders, e),
+            }
+        }
+        if canonicals.is_empty() {
+            return VerifyResult::reject(
+                RejectReason::MissingHeaders,
+                "Missing required signed request path",
+            );
+        }
 
         let Some(pub_key) = key_lookup(&headers.key_id) else {
             return VerifyResult::reject(
@@ -278,12 +324,15 @@ impl ReplayGuard {
             );
         };
 
-        if !ed25519::verify(
-            &pub_key,
-            REQUEST_DOMAIN,
-            canonical.as_bytes(),
-            &headers.signature,
-        ) {
+        let matched = canonicals.iter().any(|canonical| {
+            ed25519::verify(
+                &pub_key,
+                REQUEST_DOMAIN,
+                canonical.as_bytes(),
+                &headers.signature,
+            )
+        });
+        if !matched {
             return VerifyResult::reject(
                 RejectReason::InvalidSignature,
                 "Ed25519 request signature verification failed",

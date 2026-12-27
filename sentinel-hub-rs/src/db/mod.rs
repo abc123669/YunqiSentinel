@@ -735,6 +735,25 @@ impl HubDatabase {
         .await
     }
 
+    pub async fn list_active_federatable_target_keys(&self) -> HubResult<Vec<String>> {
+        let sql = "SELECT DISTINCT target_canonical_key \
+                   FROM reports \
+                   WHERE status NOT IN ('REJECTED', 'OVERTURNED') \
+                     AND (target_canonical_key LIKE 'mojang:%' OR target_canonical_key LIKE 'xuid:%') \
+                   ORDER BY target_canonical_key ASC";
+        on_db!(self, |pool, q| {
+            let rows = sqlx::query(&q(sql)).fetch_all(pool).await.map_err(db_err)?;
+            let mut out = Vec::with_capacity(rows.len());
+            for row in rows {
+                let key: String = row.try_get(0).map_err(db_err)?;
+                if !key.trim().is_empty() {
+                    out.push(key);
+                }
+            }
+            Ok(out)
+        })
+    }
+
     // ---- Review Votes ----
 
     pub async fn insert_review_vote(&self, vote: &ReviewVote) -> HubResult<()> {

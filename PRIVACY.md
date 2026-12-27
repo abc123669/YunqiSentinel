@@ -4,9 +4,21 @@ YunqiSentinel is engineered from the ground up for **commercial networks, propri
 
 ---
 
-## 1. Zero-Trust Consent Tiers (`ConsentTier` 0..3)
+## 1. Zero-Trust Privacy Model: Pull-Only Official Signed Intel + Consent Tiers (`0..3`)
 
-Every outbound network call in `FederationClient` passes a **pre-flight `ConsentTier` gate**. `FederationClientConfig` fails closed to **`TIER_0_LOCAL_ONLY`** if no tier is configured.
+Starting in **`v1.1.0`**, fresh Paper and Velocity installations separate **pull-only official risk intelligence reception** from **outbound federation evidence reporting**:
+
+### 1.1 Out-of-the-Box Official Signed Risk Intelligence (`official-intel`, Pull-Only, Zero Upload)
+- **What it does:** Periodically fetches a Hub-signed risk snapshot (`GET /api/v1/intel/feed`) and verifies its Ed25519 signature (`YS-INTEL-FEED-V1`) plus RFC 9162 Merkle STH consistency (`GET /api/v1/audit/sth`, `GET /api/v1/audit/consistency`) against a locally pinned Hub public key (`official-intel-trust-pin.json`, HTTPS TOFU or explicit config pin).
+- **Zero invite code, zero embedded secrets:** Uses public anonymous `GET` requests only.
+- **Zero player or server data uploaded:** `OfficialIntelClient` holds **no server keypair**, **no server key ID**, and **no player lookup endpoint**. Every player login check runs 100% locally in RAM (`< 1 µs`) against the verified snapshot; **zero player UUIDs, usernames, IPs, or server metadata ever leave your server**.
+- **First-run notice & instant opt-out:** Displays a one-time notice in console and to the first joining owner/admin explaining how to inspect `egress-audit.jsonl` or disable it (`/ys intel off` / `/ysproxy intel off`).
+- **Legacy config preservation & self-hosted isolation:** Existing `v1.0.0` configs without `official-intel` keep it disabled (`false`). Servers connected to a self-hosted Federation Hub **never phone home** to `sentinel.yunqimc.cn` or `yunqimc.cn`.
+- **100% strictly offline switch:** Setting `official-intel.enabled: false`, `federation.enabled: false`, `ipdb.auto-refresh: false`, and `update-checker.enabled: false` guarantees **zero outbound network requests**.
+
+### 1.2 Outbound Federation Consent Tiers (`ConsentTier` 0..3 — Evidence Reporting Requires Explicit Consent)
+
+Every outbound write/upload call in `FederationClient` passes a **pre-flight `ConsentTier` gate**. Both Paper and Velocity default to **`federation.enabled: false`** and **`TIER_0_LOCAL_ONLY`**; enabling `TIER_2` or `TIER_3` requires explicit owner confirmation (`/ys join` or `/ys wizard tier TIER_2_VERIFIED_EVIDENCE confirm`).
 
 | Tier | Enum Constant | Outbound Data Flow | Permitted Operations |
 | :--- | :--- | :--- | :--- |
@@ -26,7 +38,7 @@ YunqiSentinel **NEVER** collects, indexes, uploads, or transmits:
 3. **Hardware & Invasive Client Fingerprinting:** Zero collection of HWIDs, MAC addresses, OS serial numbers, disk UUIDs, GPU strings, client file listings, or third-party launcher tokens.
 4. **Raw IP Addresses to the Federation Hub:** Even under explicit Tier 3 opt-in, `FederationClient.sendEvasionTelemetry` transmits only opaque rotating HMAC tokens. On the receiving side, `HubGovernanceService.submitEvasionTelemetry` **rejects with HTTP `400 Bad Request`** any payload containing `rawIp`, `ip`, or an `ipToken` matching an IPv4/IPv6 literal (`IpAddressUtil.parseOrNull`, `.`, or `:`).
 5. **Offline / Cracked Identities:** `IdentityNamespace.OFFLINE_LOCAL` accounts are never queried against or uploaded to a Federation Hub (`!identity.isFederatable()` returns immediately with zero egress).
-6. **Hidden Phone-Home Telemetry:** Self-hosted Hubs and plugins send zero analytics, usage metrics, or heartbeat pings to YunqiMC servers. (Optional GitHub release update checks in `UpdateChecker` are public read-only version metadata checks and can be disabled.)
+6. **Hidden Phone-Home Telemetry:** Self-hosted Hubs and plugins send zero analytics, usage metrics, or heartbeat pings to YunqiMC servers. Self-hosted Federation deployments automatically suppress `official-intel` unless explicitly opted in (`allow-with-custom-hub: true`). Turning off `official-intel`, `federation`, `ipdb.auto-refresh`, and `update-checker` guarantees 100% strictly offline operation.
 
 ---
 

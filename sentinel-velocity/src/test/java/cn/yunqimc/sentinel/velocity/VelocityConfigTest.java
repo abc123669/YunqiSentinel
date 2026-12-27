@@ -31,6 +31,11 @@ class VelocityConfigTest {
         assertEquals(ConsentTier.TIER_0_LOCAL_ONLY, cfg.consentTier());
         assertEquals(ConsentTier.TIER_0_LOCAL_ONLY, cfg.effectiveConsentTier());
         assertFalse(cfg.isFederationActive());
+        assertTrue(cfg.officialIntelEnabled(), "Fresh v1.1.0 defaults must enable pull-only official intel");
+        assertTrue(cfg.effectiveOfficialIntelEnabled());
+        assertEquals("https://sentinel.yunqimc.cn", VelocityConfig.DEFAULT_OFFICIAL_HUB_URL);
+        assertEquals("https://sentinel.yunqimc.cn", cfg.officialIntelHubUrl());
+        assertTrue(cfg.updateCheckerEnabled());
         assertEquals("", cfg.enrollmentToken());
         assertEquals("", cfg.hubPublicKeyBase64());
         assertTrue(cfg.egressAuditEnabled(), "egressAuditEnabled must default to true");
@@ -90,7 +95,7 @@ class VelocityConfigTest {
     }
 
     @Test
-    void partialJsonPreservesSafeDefaults(@TempDir Path tempDir) throws Exception {
+    void partialLegacyJsonPreservesSafeDefaultsWithoutAutoEnablingOfficialIntel(@TempDir Path tempDir) throws Exception {
         Files.writeString(
                 tempDir.resolve(VelocityConfig.CONFIG_FILE_NAME),
                 "{\"serverName\":\"minimal-proxy\",\"consentTier\":\"INVALID_TIER_NAME\"}\n",
@@ -100,12 +105,50 @@ class VelocityConfigTest {
         VelocityConfig cfg = VelocityConfig.loadOrCreate(tempDir);
         assertEquals("minimal-proxy", cfg.serverName());
         assertFalse(cfg.federationEnabled());
+        assertFalse(cfg.officialIntelEnabled(), "Legacy velocity-config.json without officialIntelEnabled MUST preserve false");
+        assertFalse(cfg.effectiveOfficialIntelEnabled());
         assertEquals(ConsentTier.TIER_0_LOCAL_ONLY, cfg.consentTier());
         assertTrue(cfg.egressAuditEnabled());
         assertTrue(cfg.blockSpamhausDrop());
         assertEquals(4, cfg.denyWantedLevelAtOrAbove());
         assertTrue(cfg.autoRefreshIpFeeds());
         assertEquals("", cfg.githubMirror());
+    }
+
+    @Test
+    void selfHostedHubSuppressesOfficialIntelAndStrictlyOfflineDisablesAllNetwork() {
+        VelocityConfig selfHosted = VelocityConfig.defaults().withFederationJoined(
+                "https://selfhosted.example.org",
+                ConsentTier.TIER_2_VERIFIED_EVIDENCE,
+                "PUBKEY"
+        );
+        assertTrue(selfHosted.isUsingCustomSelfHostedHub());
+        assertFalse(selfHosted.officialIntelEnabled());
+        assertFalse(selfHosted.effectiveOfficialIntelEnabled(), "Self-hosted Velocity must NEVER phone home");
+
+        // Joining canonical root or legacy /sentinel official Hub keeps official intel enabled
+        VelocityConfig officialRoot = VelocityConfig.defaults().withFederationJoined(
+                "https://sentinel.yunqimc.cn",
+                ConsentTier.TIER_2_VERIFIED_EVIDENCE,
+                "PUBKEY"
+        );
+        assertFalse(officialRoot.isUsingCustomSelfHostedHub());
+        assertTrue(officialRoot.effectiveOfficialIntelEnabled());
+
+        VelocityConfig officialLegacy = VelocityConfig.defaults().withFederationJoined(
+                "https://yunqimc.cn/sentinel",
+                ConsentTier.TIER_2_VERIFIED_EVIDENCE,
+                "PUBKEY"
+        );
+        assertFalse(officialLegacy.isUsingCustomSelfHostedHub());
+        assertTrue(officialLegacy.effectiveOfficialIntelEnabled());
+
+        VelocityConfig offline = VelocityConfig.strictlyOffline();
+        assertTrue(offline.isStrictlyOffline());
+        assertFalse(offline.effectiveOfficialIntelEnabled());
+        assertFalse(offline.isFederationActive());
+        assertFalse(offline.autoRefreshIpFeeds());
+        assertFalse(offline.updateCheckerEnabled());
     }
 
     @Test

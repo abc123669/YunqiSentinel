@@ -6,10 +6,14 @@ import cn.yunqimc.sentinel.api.model.IpRiskVerdict;
 import cn.yunqimc.sentinel.api.model.PlayerIdentity;
 import cn.yunqimc.sentinel.api.model.RiskProfile;
 import cn.yunqimc.sentinel.api.model.SignedTreeHead;
+import cn.yunqimc.sentinel.client.EgressTransparencyLogger;
 import cn.yunqimc.sentinel.client.FederationClient;
 import cn.yunqimc.sentinel.client.FederationClientConfig;
 import cn.yunqimc.sentinel.client.HubHealth;
+import cn.yunqimc.sentinel.client.OfficialIntelClient;
+import cn.yunqimc.sentinel.client.OfficialIntelConfig;
 import cn.yunqimc.sentinel.client.RegistrationResult;
+import cn.yunqimc.sentinel.client.SthPinStore;
 import cn.yunqimc.sentinel.client.SthVerificationResult;
 import cn.yunqimc.sentinel.client.UpdateChecker;
 import cn.yunqimc.sentinel.crypto.CryptoUtils;
@@ -71,18 +75,21 @@ import java.util.concurrent.atomic.AtomicReference;
 @Plugin(
         id = "yunqisentinel",
         name = "YunqiSentinel",
-        version = "1.0.0",
+        version = "1.1.0",
         description = "YunqiSentinel Edge Protection for Velocity",
         authors = {"YunqiSentinel Contributors"}
 )
 public final class YunqiSentinelVelocityPlugin {
 
-    public static final String PLUGIN_VERSION = "1.0.0";
+    public static final String PLUGIN_VERSION = "1.1.0";
     private static final String KEY_FILE_NAME = "velocity-identity.key.json";
     private static final String PASSPHRASE_FILE_NAME = ".velocity-key-passphrase";
+    private static final String INTEL_NOTICE_MARKER_FILE = ".official-intel-notice-shown";
     private static final String KEY_ID_PREFIX = "vel";
     private static final Duration IP_REFRESH_INITIAL_DELAY = Duration.ofSeconds(15);
     private static final Duration IP_REFRESH_PERIOD = Duration.ofHours(6);
+    private static final Duration INTEL_REFRESH_INITIAL_DELAY = Duration.ofSeconds(5);
+    private static final Duration INTEL_REFRESH_PERIOD = Duration.ofSeconds(30);
     private static final Duration STH_VERIFY_INITIAL_DELAY = Duration.ofSeconds(20);
     private static final Duration STH_VERIFY_PERIOD = Duration.ofMinutes(15);
 
@@ -94,6 +101,7 @@ public final class YunqiSentinelVelocityPlugin {
     private final AtomicReference<VelocityConfig> configRef = new AtomicReference<>(VelocityConfig.defaults());
     private final AtomicReference<Ed25519KeyManager.LoadedKeyPair> keyPairRef = new AtomicReference<>();
     private final AtomicReference<IpIntelService> ipIntelRef = new AtomicReference<>();
+    private final AtomicReference<OfficialIntelClient> officialIntelRef = new AtomicReference<>();
     private final AtomicReference<FederationClient> federationClientRef = new AtomicReference<>();
     private final AtomicReference<UpdateChecker> updateCheckerRef = new AtomicReference<>();
     private final AtomicReference<UpdateChecker.UpdateCheckResult> latestUpdateRef = new AtomicReference<>();
@@ -102,6 +110,7 @@ public final class YunqiSentinelVelocityPlugin {
 
     private final ExecutorService asyncExecutor;
     private volatile ScheduledTask ipRefreshTask;
+    private volatile ScheduledTask intelRefreshTask;
     private volatile ScheduledTask sthVerifyTask;
 
     @Inject
@@ -135,17 +144,19 @@ public final class YunqiSentinelVelocityPlugin {
                 }
 
                 initIpIntelServiceLocked(loaded);
+                initOfficialIntelClientLocked(loaded);
                 initFederationClientLocked(loaded, identity);
-                initUpdateCheckerLocked();
+                initUpdateCheckerLocked(loaded);
                 scheduleBackgroundTasksLocked(loaded);
                 registerCommands();
 
                 DualStackIpIndex index = ipIntelRef.get().currentIndex();
                 logger.info(
-                        "YunqiSentinel Velocity Edge v{} ready | node={} | keyId={} | tier={} | federation={} | ipdbRanges={}",
+                        "YunqiSentinel Velocity Edge v{} ready | node={} | keyId={} | officialIntel={} | tier={} | federation={} | ipdbRanges={}",
                         PLUGIN_VERSION,
                         loaded.serverName(),
                         identity.keyId(),
+                        loaded.effectiveOfficialIntelEnabled() ? "ON(SIGNED-PULL-ONLY)" : "OFF",
                         loaded.effectiveConsentTier(),
                         loaded.isFederationActive(),
                         index.ipv4CidrCount() + index.ipv6CidrCount() + index.ipv4AsnRangeCount() + index.ipv6AsnRangeCount()
@@ -161,6 +172,7 @@ public final class YunqiSentinelVelocityPlugin {
         synchronized (lifecycleLock) {
             cancelScheduledTasksLocked();
             closeQuietly(federationClientRef.getAndSet(null));
+            closeQuietly(officialIntelRef.getAndSet(null));
             closeQuietly(ipIntelRef.getAndSet(null));
             closeQuietly(updateCheckerRef.getAndSet(null));
             asyncExecutor.shutdownNow();
@@ -278,63 +290,92 @@ public final class YunqiSentinelVelocityPlugin {
             return null;
         }
 
+        // Fast-path O(1) RAM lookup against verified official signed intel feed (ZERO network I/O on login!)
+        OfficialIntelClient intel = officialIntelRef.get();
+        RiskProfile officialProfile = (intel != null && config.effectiveOfficialIntelEnabled())
+                ? intel.lookupRiskProfile(identity).orElse(null)
+                : null;
+
         FederationClient client = federationClientRef.get();
         if (client == null || !config.isFederationActive()) {
+            if (officialProfile != null) {
+                applyLoginRiskDecision(event, player, uuid, identity, officialProfile, config);
+            }
             return null;
         }
 
+        final RiskProfile cachedOfficialProfile = officialProfile;
         return EventTask.async(() -> {
             if (!event.getResult().isAllowed()) {
                 return;
             }
-            Optional<RiskProfile> profileOpt;
+            RiskProfile hubProfile = null;
             try {
-                profileOpt = client.lookupPlayerRisk(identity);
+                hubProfile = client.lookupPlayerRisk(identity).orElse(null);
             } catch (RuntimeException e) {
                 logger.warn("Federated risk lookup failed for {} (failing open): {}", player.getUsername(), e.getMessage());
+            }
+
+            RiskProfile effective = selectHigherRiskProfile(cachedOfficialProfile, hubProfile);
+            if (effective == null) {
                 return;
             }
-
-            if (profileOpt.isEmpty()) {
-                return;
-            }
-
-            RiskProfile profile = profileOpt.get();
-            EdgePolicyEvaluator.WantedPolicyDecision decision = EdgePolicyEvaluator.evaluateLoginRisk(identity, profile, config);
-
-            switch (decision.action()) {
-                case DENY_JOIN -> {
-                    event.setResult(ResultedEvent.ComponentResult.denied(
-                            VelocityMessages.wantedLevelKick(player.getUsername(), profile, decision, config)
-                    ));
-                    logger.warn(
-                            "Edge DENY_JOIN on Login user={} uuid={} namespace={} wanted={} risk={} strikes={} clusters={}",
-                            player.getUsername(),
-                            uuid,
-                            identity.namespace(),
-                            decision.wantedLevel(),
-                            decision.dynamicRisk(),
-                            decision.activeStrikeCount(),
-                            decision.corroboratingClusters()
-                    );
-                    notifyStaff(VelocityMessages.wantedStaffAlert(player.getUsername(), decision, config));
-                }
-                case STAFF_WARN -> {
-                    logger.info(
-                            "Edge STAFF_WARN on Login user={} uuid={} namespace={} wanted={} risk={}",
-                            player.getUsername(),
-                            uuid,
-                            identity.namespace(),
-                            decision.wantedLevel(),
-                            decision.dynamicRisk()
-                    );
-                    notifyStaff(VelocityMessages.wantedStaffAlert(player.getUsername(), decision, config));
-                }
-                case ALLOW -> {
-                    // Clean player.
-                }
-            }
+            applyLoginRiskDecision(event, player, uuid, identity, effective, config);
         });
+    }
+
+    private void applyLoginRiskDecision(
+            LoginEvent event,
+            Player player,
+            UUID uuid,
+            PlayerIdentity identity,
+            RiskProfile profile,
+            VelocityConfig config
+    ) {
+        EdgePolicyEvaluator.WantedPolicyDecision decision = EdgePolicyEvaluator.evaluateLoginRisk(identity, profile, config);
+        switch (decision.action()) {
+            case DENY_JOIN -> {
+                event.setResult(ResultedEvent.ComponentResult.denied(
+                        VelocityMessages.wantedLevelKick(player.getUsername(), profile, decision, config)
+                ));
+                logger.warn(
+                        "Edge DENY_JOIN on Login user={} uuid={} namespace={} wanted={} risk={} strikes={} clusters={}",
+                        player.getUsername(),
+                        uuid,
+                        identity.namespace(),
+                        decision.wantedLevel(),
+                        decision.dynamicRisk(),
+                        decision.activeStrikeCount(),
+                        decision.corroboratingClusters()
+                );
+                notifyStaff(VelocityMessages.wantedStaffAlert(player.getUsername(), decision, config));
+            }
+            case STAFF_WARN -> {
+                logger.info(
+                        "Edge STAFF_WARN on Login user={} uuid={} namespace={} wanted={} risk={}",
+                        player.getUsername(),
+                        uuid,
+                        identity.namespace(),
+                        decision.wantedLevel(),
+                        decision.dynamicRisk()
+                );
+                notifyStaff(VelocityMessages.wantedStaffAlert(player.getUsername(), decision, config));
+            }
+            case ALLOW -> {
+                // Clean player.
+            }
+        }
+    }
+
+    private static RiskProfile selectHigherRiskProfile(RiskProfile a, RiskProfile b) {
+        if (a == null) return b;
+        if (b == null) return a;
+        int la = a.wantedLevel() != null ? a.wantedLevel().level() : 0;
+        int lb = b.wantedLevel() != null ? b.wantedLevel().level() : 0;
+        if (lb > la || (lb == la && b.dynamicRisk() >= a.dynamicRisk())) {
+            return b;
+        }
+        return a;
     }
 
     // ---- Command & Service Operations ----
@@ -347,8 +388,43 @@ public final class YunqiSentinelVelocityPlugin {
         return ipIntelRef.get();
     }
 
+    public OfficialIntelClient officialIntelClient() {
+        return officialIntelRef.get();
+    }
+
     public FederationClient federationClient() {
         return federationClientRef.get();
+    }
+
+    public CompletableFuture<OfficialIntelClient.SyncResult> refreshOfficialIntelAsync() {
+        return CompletableFuture.supplyAsync(() -> {
+            OfficialIntelClient intel = officialIntelRef.get();
+            if (intel == null || !configRef.get().effectiveOfficialIntelEnabled()) {
+                return new OfficialIntelClient.SyncResult(
+                        OfficialIntelClient.SyncStatus.DISABLED, 0, "", 0L,
+                        "Official intel is disabled", null
+                );
+            }
+            return intel.syncNow();
+        }, asyncExecutor);
+    }
+
+    public VelocityConfig setOfficialIntelEnabled(boolean enabled) throws IOException {
+        synchronized (lifecycleLock) {
+            VelocityConfig updated = configRef.get().withOfficialIntelEnabled(enabled);
+            updated.save(dataDir);
+            configRef.set(updated);
+            initOfficialIntelClientLocked(updated);
+            scheduleBackgroundTasksLocked(updated);
+            return updated;
+        }
+    }
+
+    public void resetOfficialIntelPin() throws IOException {
+        OfficialIntelClient intel = officialIntelRef.get();
+        if (intel != null) {
+            intel.resetTrustPin();
+        }
     }
 
     public Ed25519KeyManager.LoadedKeyPair keyPair() {
@@ -447,6 +523,7 @@ public final class YunqiSentinelVelocityPlugin {
                                 "Enrolled with Hub, but failed to persist velocity-config.json: " + e.getMessage());
                     }
                     configRef.set(updated);
+                    initOfficialIntelClientLocked(updated);
                     initFederationClientLocked(updated, identity);
                     scheduleBackgroundTasksLocked(updated);
                 }
@@ -468,7 +545,9 @@ public final class YunqiSentinelVelocityPlugin {
             }
 
             initIpIntelServiceLocked(reloaded);
+            initOfficialIntelClientLocked(reloaded);
             initFederationClientLocked(reloaded, identity);
+            initUpdateCheckerLocked(reloaded);
             scheduleBackgroundTasksLocked(reloaded);
             logger.info(
                     "Reloaded YunqiSentinel Velocity config | tier={} | federation={} | denyWantedLevelAtOrAbove={}",
@@ -600,6 +679,43 @@ public final class YunqiSentinelVelocityPlugin {
         );
     }
 
+    private void initOfficialIntelClientLocked(VelocityConfig config) {
+        OfficialIntelClient previous = officialIntelRef.getAndSet(null);
+        closeQuietly(previous);
+
+        OfficialIntelConfig intelCfg = config.toOfficialIntelConfig();
+        OfficialIntelClient client = new OfficialIntelClient(
+                intelCfg,
+                dataDir,
+                new EgressTransparencyLogger(dataDir, config.egressAuditEnabled()),
+                new SthPinStore(dataDir, OfficialIntelClient.STH_PIN_FILE_NAME),
+                java.time.Clock.systemUTC()
+        );
+        if (intelCfg.enabled()) {
+            client.loadCachedFeed();
+            logOfficialIntelFirstNoticeIfNeeded(config);
+        }
+        officialIntelRef.set(client);
+    }
+
+    private void logOfficialIntelFirstNoticeIfNeeded(VelocityConfig config) {
+        Path marker = dataDir.resolve(INTEL_NOTICE_MARKER_FILE);
+        if (Files.isRegularFile(marker)) {
+            return;
+        }
+        try {
+            Files.writeString(marker, "shown\n", StandardCharsets.UTF_8);
+        } catch (IOException ignored) {
+        }
+        if (config.isChinese()) {
+            logger.info("[云栖哨兵 Velocity 首次告知] 已开箱启用官方签名风险情报接收 (只读拉取: {}): 无需邀请码、不内置秘密、不默认上传玩家或服务器数据。出站审计: egress-audit.jsonl；如需关闭请运行 /ysproxy intel off。",
+                    config.officialIntelHubUrl());
+        } else {
+            logger.info("[YunqiSentinel Velocity First-Run Notice] Official signed risk intel enabled (pull-only: {}): no invite code, no secrets, ZERO player or server data uploaded. Egress audit: egress-audit.jsonl; disable anytime via /ysproxy intel off.",
+                    config.officialIntelHubUrl());
+        }
+    }
+
     private void initFederationClientLocked(VelocityConfig config, Ed25519KeyManager.LoadedKeyPair identity) {
         FederationClient previous = federationClientRef.getAndSet(null);
         closeQuietly(previous);
@@ -615,9 +731,12 @@ public final class YunqiSentinelVelocityPlugin {
         federationClientRef.set(client);
     }
 
-    private void initUpdateCheckerLocked() {
+    private void initUpdateCheckerLocked(VelocityConfig config) {
         UpdateChecker previous = updateCheckerRef.getAndSet(null);
         closeQuietly(previous);
+        if (!config.updateCheckerEnabled()) {
+            return;
+        }
 
         UpdateChecker checker = new UpdateChecker(PLUGIN_VERSION, FederationClientConfig.DEFAULT_UPDATE_CHECK_REPO);
         updateCheckerRef.set(checker);
@@ -648,6 +767,24 @@ public final class YunqiSentinelVelocityPlugin {
                     .schedule();
         }
 
+        if (config.effectiveOfficialIntelEnabled()) {
+            intelRefreshTask = proxyServer.getScheduler()
+                    .buildTask(this, () -> CompletableFuture.runAsync(() -> {
+                        OfficialIntelClient intel = officialIntelRef.get();
+                        if (intel != null && intel.shouldAttemptSyncNow()) {
+                            OfficialIntelClient.SyncResult res = intel.syncNow();
+                            if (res.status() == OfficialIntelClient.SyncStatus.EQUIVOCATION_DETECTED) {
+                                logger.error("CRITICAL: Official intel Hub STH equivocation detected: {}", res.message());
+                            } else if (res.status() == OfficialIntelClient.SyncStatus.UPDATED) {
+                                logger.info("Official signed risk intel synced: {}", res.message());
+                            }
+                        }
+                    }, asyncExecutor))
+                    .delay(INTEL_REFRESH_INITIAL_DELAY)
+                    .repeat(INTEL_REFRESH_PERIOD)
+                    .schedule();
+        }
+
         if (config.isFederationActive() && !config.hubPublicKeyBase64().isEmpty()) {
             sthVerifyTask = proxyServer.getScheduler()
                     .buildTask(this, this::verifySthAsync)
@@ -662,6 +799,11 @@ public final class YunqiSentinelVelocityPlugin {
         this.ipRefreshTask = null;
         if (ipTask != null) {
             ipTask.cancel();
+        }
+        ScheduledTask intelTask = this.intelRefreshTask;
+        this.intelRefreshTask = null;
+        if (intelTask != null) {
+            intelTask.cancel();
         }
         ScheduledTask sthTask = this.sthVerifyTask;
         this.sthVerifyTask = null;

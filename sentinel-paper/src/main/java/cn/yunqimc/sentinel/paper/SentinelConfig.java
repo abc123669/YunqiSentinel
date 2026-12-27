@@ -3,6 +3,7 @@ package cn.yunqimc.sentinel.paper;
 import cn.yunqimc.sentinel.api.model.ConsentTier;
 import cn.yunqimc.sentinel.api.model.EnforcementAction;
 import cn.yunqimc.sentinel.api.model.WantedLevel;
+import cn.yunqimc.sentinel.client.OfficialIntelConfig;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.Plugin;
@@ -19,7 +20,11 @@ import java.util.Objects;
  * <p>Safety invariants on default configuration:
  * <ul>
  *   <li>{@code emergency-brake.enabled == false} (EXPERIMENTAL, opt-in only)</li>
- *   <li>{@code federation.enabled == false} and {@code consent-tier == TIER_0_LOCAL_ONLY}</li>
+ *   <li>{@code federation.enabled == false} and {@code consent-tier == TIER_0_LOCAL_ONLY} (zero uploads by default)</li>
+ *   <li>{@code official-intel.enabled == true} on fresh v1.1.0 installs (pull-only signed feed, zero player/server uploads),
+ *       while legacy v1.0.0 configs missing {@code official-intel.enabled} strictly default to {@code false}</li>
+ *   <li>Self-hosted federation hubs ({@code federation.enabled == true} with custom {@code hub-url}) NEVER phone home
+ *       to the official Hub unless {@code allow-with-custom-hub == true}</li>
  *   <li>{@code anomaly-monitor.audit-privileged-actors == true}</li>
  * </ul>
  */
@@ -27,6 +32,7 @@ public record SentinelConfig(
         String language,
         String serverName,
         String operatorClusterId,
+        OfficialIntelSettings officialIntel,
         FederationSettings federation,
         Map<WantedLevel, EnforcementAction> policy,
         ForensicsSettings forensics,
@@ -36,6 +42,35 @@ public record SentinelConfig(
         UpdateCheckerSettings updateChecker
 ) {
     public static final String DEFAULT_SERVER_NAME = "MyMinecraftServer";
+    public static final String DEFAULT_OFFICIAL_HUB_URL = OfficialIntelConfig.DEFAULT_OFFICIAL_HUB_URL;
+
+    public record OfficialIntelSettings(
+            boolean enabled,
+            String hubUrl,
+            String pinnedHubPublicKeyBase64,
+            int refreshIntervalSeconds,
+            boolean verifySth,
+            boolean allowWithCustomHub
+    ) {
+        public OfficialIntelSettings {
+            hubUrl = OfficialIntelConfig.normalizeHubUrl(hubUrl);
+            pinnedHubPublicKeyBase64 = (pinnedHubPublicKeyBase64 == null) ? "" : pinnedHubPublicKeyBase64.trim();
+            refreshIntervalSeconds = Math.max(OfficialIntelConfig.MIN_REFRESH_INTERVAL_SECONDS,
+                    Math.min(OfficialIntelConfig.MAX_REFRESH_INTERVAL_SECONDS,
+                            refreshIntervalSeconds <= 0 ? OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS : refreshIntervalSeconds));
+        }
+
+        public static OfficialIntelSettings disabledDefaults() {
+            return new OfficialIntelSettings(
+                    false,
+                    DEFAULT_OFFICIAL_HUB_URL,
+                    "",
+                    OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS,
+                    true,
+                    false
+            );
+        }
+    }
 
     public record FederationSettings(
             boolean enabled,
@@ -102,6 +137,61 @@ public record SentinelConfig(
         return language != null && language.toLowerCase(Locale.ROOT).startsWith("zh");
     }
 
+    /**
+     * Returns {@code true} if the server is actively joined to a custom/self-hosted Federation Hub
+     * whose URL differs from the official intel feed URL.
+     */
+    public boolean isUsingCustomSelfHostedHub() {
+        if (federation == null || !federation.enabled()) {
+            return false;
+        }
+        String fedUrl = OfficialIntelConfig.normalizeHubUrl(federation.hubUrl());
+        if (fedUrl.isEmpty()) {
+            return false;
+        }
+        String officialUrl = OfficialIntelConfig.normalizeHubUrl(
+                officialIntel != null ? officialIntel.hubUrl() : DEFAULT_OFFICIAL_HUB_URL
+        );
+        return !OfficialIntelConfig.isSameHubOrOfficialPair(fedUrl, officialUrl);
+    }
+
+    /**
+     * Effective runtime switch for official signed risk intelligence reception.
+     *
+     * <p>Guarantees self-hosted deployments NEVER phone home to the official Hub unless
+     * {@code official-intel.allow-with-custom-hub} is explicitly enabled.
+     */
+    public boolean effectiveOfficialIntelEnabled() {
+        if (officialIntel == null || !officialIntel.enabled() || officialIntel.hubUrl().isEmpty()) {
+            return false;
+        }
+        if (isUsingCustomSelfHostedHub() && !officialIntel.allowWithCustomHub()) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Returns {@code true} when every outbound network feature is disabled (100% strictly offline).
+     */
+    public boolean isStrictlyOffline() {
+        return !effectiveOfficialIntelEnabled()
+                && !federation.effectiveConsentTier().allowsRead()
+                && (!ipdb.enabled() || !ipdb.autoRefresh())
+                && !updateChecker.enabled();
+    }
+
+    public OfficialIntelConfig toOfficialIntelConfig() {
+        return OfficialIntelConfig.builder()
+                .enabled(effectiveOfficialIntelEnabled())
+                .hubUrl(officialIntel.hubUrl())
+                .pinnedHubPublicKeyBase64(officialIntel.pinnedHubPublicKeyBase64())
+                .refreshIntervalSeconds(officialIntel.refreshIntervalSeconds())
+                .verifySth(officialIntel.verifySth())
+                .egressAuditEnabled(federation.egressAuditEnabled())
+                .build();
+    }
+
     public EnforcementAction actionFor(WantedLevel level) {
         if (level == null) {
             return EnforcementAction.NONE;
@@ -114,6 +204,24 @@ public record SentinelConfig(
         String language = normalizeLang(cfg.getString("language", "zh_CN"));
         String serverName = nonBlankOrDefault(cfg.getString("server-name"), DEFAULT_SERVER_NAME);
         String clusterId = nonBlankOrDefault(cfg.getString("operator-cluster-id"), "default-cluster");
+
+        // Legacy config preservation:
+        // Bukkit's JavaPlugin.getConfig() merges JAR defaults into cfg.getDefaults().
+        // cfg.isSet("official-intel.enabled") checks ONLY keys present in the actual file on disk
+        // (NOT inherited from JAR defaults), so upgrading a v1.0.0 config.yml without the
+        // official-intel section strictly preserves offline/legacy behavior (enabled = false)!
+        boolean officialIntelEnabled = cfg.isSet("official-intel.enabled")
+                && cfg.getBoolean("official-intel.enabled", false);
+        OfficialIntelSettings officialIntel = new OfficialIntelSettings(
+                officialIntelEnabled,
+                nonBlankOrDefault(cfg.getString("official-intel.hub-url"), DEFAULT_OFFICIAL_HUB_URL),
+                nullToEmpty(cfg.getString("official-intel.pinned-hub-public-key-base64")).trim(),
+                clampInt(cfg.getInt("official-intel.refresh-interval-seconds", OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS),
+                        OfficialIntelConfig.MIN_REFRESH_INTERVAL_SECONDS, OfficialIntelConfig.MAX_REFRESH_INTERVAL_SECONDS),
+                cfg.getBoolean("official-intel.verify-sth", true),
+                cfg.isSet("official-intel.allow-with-custom-hub")
+                        && cfg.getBoolean("official-intel.allow-with-custom-hub", false)
+        );
 
         FederationSettings fed = new FederationSettings(
                 cfg.getBoolean("federation.enabled", false),
@@ -181,6 +289,7 @@ public record SentinelConfig(
                 language,
                 serverName,
                 clusterId,
+                officialIntel,
                 fed,
                 Collections.unmodifiableMap(policyMap),
                 forensics,
@@ -237,10 +346,24 @@ public record SentinelConfig(
                 nextHubPub,
                 this.federation.proxyOnlineMode()
         );
+        boolean joinedCustomHub = !OfficialIntelConfig.isSameHubOrOfficialPair(
+                nextHubUrl, this.officialIntel.hubUrl()
+        );
+        OfficialIntelSettings nextIntel = (joinedCustomHub && !this.officialIntel.allowWithCustomHub())
+                ? new OfficialIntelSettings(
+                        false,
+                        this.officialIntel.hubUrl(),
+                        this.officialIntel.pinnedHubPublicKeyBase64(),
+                        this.officialIntel.refreshIntervalSeconds(),
+                        this.officialIntel.verifySth(),
+                        false
+                )
+                : this.officialIntel;
         return new SentinelConfig(
                 this.language,
                 nextServerName,
                 nextCluster,
+                nextIntel,
                 nextFed,
                 this.policy,
                 this.forensics,
@@ -298,6 +421,30 @@ public record SentinelConfig(
         }
         if (serverName != null && !serverName.isBlank()) {
             cfg.set("server-name", serverName.trim());
+        }
+        // Self-hosted never phones home: joining a custom Hub automatically disables official intel
+        // unless allow-with-custom-hub was explicitly opted into.
+        String officialUrl = OfficialIntelConfig.normalizeHubUrl(
+                nonBlankOrDefault(cfg.getString("official-intel.hub-url"), DEFAULT_OFFICIAL_HUB_URL)
+        );
+        boolean joinedCustomHub = hubUrl != null && !hubUrl.isBlank()
+                && !OfficialIntelConfig.isSameHubOrOfficialPair(hubUrl, officialUrl);
+        if (joinedCustomHub && !cfg.getBoolean("official-intel.allow-with-custom-hub", false)) {
+            cfg.set("official-intel.enabled", false);
+        }
+        plugin.saveConfig();
+        return load(cfg);
+    }
+
+    /**
+     * Persists the official signed intel feed toggle into {@code config.yml}.
+     */
+    public static SentinelConfig setOfficialIntelEnabled(Plugin plugin, boolean enabled) {
+        Objects.requireNonNull(plugin, "plugin");
+        FileConfiguration cfg = plugin.getConfig();
+        cfg.set("official-intel.enabled", enabled);
+        if (!cfg.isSet("official-intel.hub-url")) {
+            cfg.set("official-intel.hub-url", DEFAULT_OFFICIAL_HUB_URL);
         }
         plugin.saveConfig();
         return load(cfg);

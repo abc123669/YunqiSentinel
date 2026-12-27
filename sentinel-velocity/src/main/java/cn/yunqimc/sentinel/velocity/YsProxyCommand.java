@@ -25,7 +25,7 @@ public final class YsProxyCommand implements SimpleCommand {
     public static final String ALERT_PERMISSION = "yunqisentinel.alerts";
 
     private static final List<String> ROOT_SUBCOMMANDS = List.of(
-            "status", "doctor", "ip", "join", "reload", "help"
+            "status", "intel", "doctor", "ip", "join", "reload", "help"
     );
 
     private final YunqiSentinelVelocityPlugin plugin;
@@ -59,6 +59,7 @@ public final class YsProxyCommand implements SimpleCommand {
         switch (sub) {
             case "help" -> source.sendMessage(VelocityMessages.usage(config));
             case "status" -> handleStatus(source);
+            case "intel" -> handleIntel(source, args);
             case "doctor" -> handleDoctor(source);
             case "ip" -> handleIp(source, args);
             case "join" -> handleJoin(source, args);
@@ -91,7 +92,54 @@ public final class YsProxyCommand implements SimpleCommand {
                     .filter(s -> s.startsWith(prefix))
                     .toList();
         }
+        if (args.length == 2 && "intel".equalsIgnoreCase(args[0])) {
+            String prefix = args[1].toLowerCase(Locale.ROOT);
+            return List.of("status", "refresh", "on", "off", "reset-pin").stream()
+                    .filter(s -> s.startsWith(prefix))
+                    .toList();
+        }
         return List.of();
+    }
+
+    private void handleIntel(CommandSource source, String[] args) {
+        VelocityConfig cfg = plugin.config();
+        String sub = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        switch (sub) {
+            case "status" -> {
+                var intel = plugin.officialIntelClient();
+                source.sendMessage(VelocityMessages.intelStatus(cfg, intel != null ? intel.status() : null));
+            }
+            case "refresh" -> {
+                plugin.refreshOfficialIntelAsync().thenAccept(res ->
+                        source.sendMessage(VelocityMessages.intelSyncResult(plugin.config(), res))
+                );
+            }
+            case "on", "enable" -> {
+                try {
+                    VelocityConfig updated = plugin.setOfficialIntelEnabled(true);
+                    source.sendMessage(VelocityMessages.intelToggled(updated, true));
+                } catch (Exception e) {
+                    source.sendMessage(VelocityMessages.reloadFailed(e.getMessage(), cfg));
+                }
+            }
+            case "off", "disable" -> {
+                try {
+                    VelocityConfig updated = plugin.setOfficialIntelEnabled(false);
+                    source.sendMessage(VelocityMessages.intelToggled(updated, false));
+                } catch (Exception e) {
+                    source.sendMessage(VelocityMessages.reloadFailed(e.getMessage(), cfg));
+                }
+            }
+            case "reset-pin" -> {
+                try {
+                    plugin.resetOfficialIntelPin();
+                    source.sendMessage(VelocityMessages.intelPinReset(cfg));
+                } catch (Exception e) {
+                    source.sendMessage(VelocityMessages.reloadFailed(e.getMessage(), cfg));
+                }
+            }
+            default -> source.sendMessage(VelocityMessages.usage(cfg));
+        }
     }
 
     private void handleStatus(CommandSource source) {

@@ -1001,6 +1001,27 @@ public final class HubDatabase implements AutoCloseable {
         return querySingleInt("SELECT COUNT(*) FROM reports WHERE status IN ('OPEN', 'UNDER_REVIEW', 'ESCALATED_STEWARD')");
     }
 
+    public List<String> listActiveFederatableTargetKeys() {
+        String sql = "SELECT DISTINCT target_canonical_key FROM reports "
+                + "WHERE status NOT IN ('REJECTED', 'OVERTURNED') "
+                + "AND (target_canonical_key LIKE 'mojang:%' OR target_canonical_key LIKE 'xuid:%') "
+                + "ORDER BY target_canonical_key ASC";
+        List<String> keys = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                String k = rs.getString(1);
+                if (k != null && !k.isBlank()) {
+                    keys.add(k);
+                }
+            }
+            return keys;
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to list active federatable targets", e);
+        }
+    }
+
     private static HubModels.ReportRecord readReportRecord(ResultSet rs) throws SQLException {
         PlayerIdentity reporter = SentinelGson.compact().fromJson(rs.getString(4), PlayerIdentity.class);
         PlayerIdentity target = SentinelGson.compact().fromJson(rs.getString(5), PlayerIdentity.class);

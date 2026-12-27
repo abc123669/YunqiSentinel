@@ -341,6 +341,104 @@ class YunqiSentinelVelocityPluginTest {
         }
     }
 
+    @Test
+    void officialIntelScreensWantedPlayerInRamWithZeroLoginEgressAndStrictlyOfflineMakesZeroRequests(@TempDir Path tempDir) throws Exception {
+        java.security.KeyPair hubKp = cn.yunqimc.sentinel.crypto.Ed25519KeyManager.generateKeyPair();
+        String hubKeyId = cn.yunqimc.sentinel.crypto.Ed25519KeyManager.deriveKeyId(hubKp.getPublic(), "hub");
+        UUID grieferUuid = UUID.randomUUID();
+        PlayerIdentity griefer = PlayerIdentity.online(grieferUuid.toString(), "OfficialFeedGriefer");
+        long now = java.time.Instant.now().getEpochSecond();
+
+        cn.yunqimc.sentinel.api.model.SignedIntelFeed signedFeed = cn.yunqimc.sentinel.crypto.IntelFeedCrypto.signFeed(
+                hubKp.getPrivate(),
+                hubKp.getPublic(),
+                "sentinel.yunqimc.cn",
+                hubKeyId,
+                "YunqiSentinel Official Hub",
+                now,
+                now + 86_400L,
+                2L,
+                "b".repeat(64),
+                List.of(new cn.yunqimc.sentinel.api.model.IntelFeedEntry(
+                        griefer, 20.0, 86.0, 86.0, 0.0,
+                        WantedLevel.L4_WANTED, 3, 2, now,
+                        List.of("Verified official feed entry"),
+                        "rep_off_1"
+                ))
+        );
+
+        AtomicInteger feedRequests = new AtomicInteger();
+        HttpServer intelHub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        com.sun.net.httpserver.HttpHandler feedHandler = exchange -> {
+            feedRequests.incrementAndGet();
+            assertNull(exchange.getRequestHeaders().getFirst("X-YS-KeyId"));
+            assertNull(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] body = SentinelGson.compact().toJson(signedFeed).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(body);
+            }
+        };
+        intelHub.createContext("/api/v1/intel/feed", feedHandler);
+        intelHub.createContext("/sentinel/api/v1/intel/feed", feedHandler);
+        intelHub.start();
+
+        String intelUrl = "http://127.0.0.1:" + intelHub.getAddress().getPort();
+        Path intelDir = tempDir.resolve("official-intel-node");
+        VelocityConfig cfg = new VelocityConfig(
+                "fresh-edge", "default-cluster", "zh_CN",
+                false, "", ConsentTier.TIER_0_LOCAL_ONLY, "", "",
+                true, true, 4, false, "",
+                true, intelUrl, "", 300, false, false, false
+        );
+        cfg.save(intelDir);
+
+        YunqiSentinelVelocityPlugin plugin = new YunqiSentinelVelocityPlugin(
+                stubProxyServer(), NOPLogger.NOP_LOGGER, intelDir
+        );
+        try {
+            plugin.onProxyInitialize(new ProxyInitializeEvent());
+
+            // Sync official signed intel once (no invite code, no secrets!)
+            var syncRes = plugin.refreshOfficialIntelAsync().get(10, TimeUnit.SECONDS);
+            assertEquals(cn.yunqimc.sentinel.client.OfficialIntelClient.SyncStatus.UPDATED, syncRes.status());
+            assertEquals(1, feedRequests.get());
+
+            // Online griefer login -> denied synchronously from verified RAM cache with ZERO login HTTP requests!
+            LoginEvent grieferLogin = new LoginEvent(stubPlayer(grieferUuid, "OfficialFeedGriefer", true));
+            EventTask task = plugin.onLogin(grieferLogin);
+            assertNull(task, "Official intel screening must complete synchronously in RAM with zero login HTTP task");
+            assertEquals(1, feedRequests.get(), "Player login must make ZERO outbound HTTP calls");
+            assertFalse(grieferLogin.getResult().isAllowed(), "L4 player from official signed intel must be denied");
+
+            // Offline player with SAME UUID -> allowed!
+            LoginEvent offlineLogin = new LoginEvent(stubPlayer(grieferUuid, "OfficialFeedGriefer", false));
+            assertNull(plugin.onLogin(offlineLogin));
+            assertTrue(offlineLogin.getResult().isAllowed());
+        } finally {
+            plugin.onProxyShutdown(new ProxyShutdownEvent());
+            intelHub.stop(0);
+        }
+
+        // Strictly offline config -> zero network requests and no update checker started
+        Path offlineDir = tempDir.resolve("offline-node");
+        VelocityConfig.strictlyOffline().save(offlineDir);
+        YunqiSentinelVelocityPlugin offlinePlugin = new YunqiSentinelVelocityPlugin(
+                stubProxyServer(), NOPLogger.NOP_LOGGER, offlineDir
+        );
+        try {
+            offlinePlugin.onProxyInitialize(new ProxyInitializeEvent());
+            assertTrue(offlinePlugin.config().isStrictlyOffline());
+            assertFalse(offlinePlugin.config().effectiveOfficialIntelEnabled());
+            assertFalse(offlinePlugin.config().isFederationActive());
+            assertEquals(cn.yunqimc.sentinel.client.OfficialIntelClient.SyncStatus.DISABLED,
+                    offlinePlugin.refreshOfficialIntelAsync().get(5, TimeUnit.SECONDS).status());
+        } finally {
+            offlinePlugin.onProxyShutdown(new ProxyShutdownEvent());
+        }
+    }
+
     private static Player stubPlayer(UUID uuid, String username, boolean onlineMode) {
         return (Player) Proxy.newProxyInstance(
                 Player.class.getClassLoader(),

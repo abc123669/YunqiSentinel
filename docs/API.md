@@ -63,6 +63,7 @@ YUNQISENTINEL-REQ-V1
 | Method | Path | Auth Required | Purpose |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/health` | Public | Hub health, version, Merkle root & live stats |
+| `GET` | `/api/v1/intel/feed` | Public (`ETag` / `304`) | **v1.1.0**: Pull-only Ed25519-signed risk intelligence feed (`YS-INTEL-FEED-V1`, zero player/server data upload) |
 | `POST` | `/api/v1/auth/verify` | Bearer or `X-YS-*` | Validate credentials & return caller RBAC identity |
 | `GET` | `/api/v1/events/stream` | Public | Live Server-Sent Events (SSE) security feed |
 | `GET` | `/api/v1/servers` | Public | List registered member server nodes & credibility |
@@ -112,6 +113,46 @@ Returns `200 OK`:
   "pendingAppeals": 1,
   "ipdbLoadedRanges": 48219,
   "uptimeSec": 3612
+}
+```
+
+#### `GET /api/v1/intel/feed` *(v1.1.0)*
+Public, pull-only, CDN-cacheable risk intelligence snapshot signed by the Hub's Ed25519 key under domain separator `YS-INTEL-FEED-V1` over RFC 8785 Canonical JSON (with `hubSignature` omitted). Includes ONLY federatable identities (`MOJANG_ONLINE`, `BEDROCK_XUID`) with active risk (`wantedLevel >= L1_ADVISORY` or `dynamicRisk > 0.0`); `OFFLINE_LOCAL`, `REJECTED`, and `OVERTURNED` cases are strictly excluded.
+
+- Supports `If-None-Match` conditional requests returning `304 Not Modified`.
+- Response headers: `ETag: "ys-feed-<treeSize>-<sha16>"`, `Cache-Control: public, max-age=60`, `X-YS-Feed-Schema: 1`.
+- See [docs/PUBLIC_ROUTES.md](PUBLIC_ROUTES.md) for the minimal 4-route reverse-proxy deployment checklist (`https://sentinel.yunqimc.cn`, with legacy `/sentinel` compatibility).
+
+Response (`200 OK`):
+```json
+{
+  "schemaVersion": 1,
+  "origin": "hub_a1b2c3d4e5f60718",
+  "hubKeyId": "hub_a1b2c3d4e5f60718",
+  "hubName": "YunqiSentinel Federation Hub",
+  "hubPublicKeyBase64": "MCowBQYDK2VwAyEA...",
+  "generatedAtEpochSec": 1798375000,
+  "expiresAtEpochSec": 1798461400,
+  "auditTreeSize": 14,
+  "auditRootHashHex": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  "entryCount": 1,
+  "entriesSha256": "...",
+  "entries": [
+    {
+      "identity": { "namespace": "MOJANG_ONLINE", "uuid": "069a79f4-44e9-4726-a5be-fca90e38aaf5", "username": "GrieferExample", "localServerId": "" },
+      "trustScore": 35.0,
+      "dynamicRisk": 78.5,
+      "federatedRisk": 78.5,
+      "evasionRisk": 0.0,
+      "wantedLevel": "L4_WANTED",
+      "activeStrikeCount": 3,
+      "corroboratingClusters": 2,
+      "evaluatedAtEpochSec": 1798375000,
+      "explanations": ["Confirmed across 2 independent clusters"],
+      "latestReportId": "rep_0123456789abcdef"
+    }
+  ],
+  "hubSignature": "<base64url-ed25519-signature>"
 }
 ```
 
@@ -334,7 +375,8 @@ curl -N http://localhost:18080/api/v1/events/stream
 | `host` | `YS_HUB_HOST` | `0.0.0.0` |
 | `port` | `YS_HUB_PORT` | `18080` |
 | `hubName` | `YS_HUB_NAME` | `YunqiSentinel Federation Hub` |
-| `publicUrl` | `YS_PUBLIC_URL` | `http://localhost:18080` |
+| `publicUrl` | `YS_PUBLIC_URL` | `http://localhost:18080` *(path prefix such as `/sentinel` auto-detected for reverse-proxy routing & signature verification)* |
+| — | `YS_BASE_PATH` | *(optional explicit reverse-proxy path prefix override, e.g. `/sentinel`)* |
 | `dbUrl` | `YS_DB_URL` | `jdbc:sqlite:<dataDir>/hub.db` |
 | `dbUser` | `YS_DB_USER` | *(empty; required for PostgreSQL)* |
 | `dbPassword` | `YS_DB_PASSWORD` | *(empty; required for PostgreSQL)* |

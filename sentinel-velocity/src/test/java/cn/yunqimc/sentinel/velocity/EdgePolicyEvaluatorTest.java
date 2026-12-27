@@ -146,7 +146,8 @@ class EdgePolicyEvaluatorTest {
         PlayerIdentity onlinePlayer = PlayerIdentity.online(UUID.randomUUID().toString(), "Griefer99");
         PlayerIdentity offlinePlayer = PlayerIdentity.offline("edge-1", UUID.randomUUID().toString(), "CrackedUser");
 
-        VelocityConfig localOnlyCfg = VelocityConfig.defaults();
+        VelocityConfig localOnlyCfg = VelocityConfig.strictlyOffline();
+        VelocityConfig officialIntelOnlyCfg = VelocityConfig.defaults();
         VelocityConfig fedTier1Cfg = new VelocityConfig(
                 "edge-1", "cluster-a", "zh_CN", true, "https://hub.yunqimc.cn",
                 ConsentTier.TIER_1_READ_ONLY, "", "", true, true, 4, true, ""
@@ -161,9 +162,15 @@ class EdgePolicyEvaluatorTest {
         RiskProfile l3Profile = sampleProfile(onlinePlayer, WantedLevel.L3_WATCHLIST, 61.0, 48.0, 2, 2);
         RiskProfile l0Profile = sampleProfile(onlinePlayer, WantedLevel.L0_CLEAN, 0.0, 95.0, 0, 0);
 
-        // Tier 0 / Federation disabled -> NEVER denies even L5
+        // Strictly local-only (both official intel and federation disabled) -> NEVER denies even L5
         assertEquals(EdgePolicyEvaluator.WantedAction.ALLOW,
                 EdgePolicyEvaluator.evaluateLoginRisk(onlinePlayer, l5Profile, localOnlyCfg).action());
+
+        // Fresh v1.1.0 out-of-the-box official intel enabled -> screens L4/L5 online players while ignoring offline players
+        assertEquals(EdgePolicyEvaluator.WantedAction.DENY_JOIN,
+                EdgePolicyEvaluator.evaluateLoginRisk(onlinePlayer, l4Profile, officialIntelOnlyCfg).action());
+        assertEquals(EdgePolicyEvaluator.WantedAction.ALLOW,
+                EdgePolicyEvaluator.evaluateLoginRisk(offlinePlayer, l5Profile, officialIntelOnlyCfg).action());
 
         // Offline-mode player -> NEVER denied globally
         assertEquals(EdgePolicyEvaluator.WantedAction.ALLOW,

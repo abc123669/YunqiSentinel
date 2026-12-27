@@ -52,18 +52,19 @@ tasks.register("packageRelease") {
     doLast {
         val distDir = layout.projectDirectory.dir("dist").asFile
         distDir.mkdirs()
+        val ver = project.version.toString()
         copy {
             from(project(":sentinel-paper").layout.buildDirectory.dir("libs")) {
-                include("YunqiSentinel-Paper-*.jar")
+                include("YunqiSentinel-Paper-${ver}.jar")
             }
             from(project(":sentinel-hub").layout.buildDirectory.dir("libs")) {
-                include("YunqiSentinel-Hub-*.jar")
+                include("YunqiSentinel-Hub-${ver}.jar")
             }
             from(project(":sentinel-velocity").layout.buildDirectory.dir("libs")) {
-                include("YunqiSentinel-Velocity-*.jar")
+                include("YunqiSentinel-Velocity-${ver}.jar")
             }
             into(distDir)
         }
-        println("Staged release artifacts into ${distDir.absolutePath}")
+        println("Staged release artifacts for v${ver} into ${distDir.absolutePath}")
     }
 }

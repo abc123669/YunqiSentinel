@@ -11,6 +11,7 @@ import cn.yunqimc.sentinel.api.model.PunishmentSyncEvent;
 import cn.yunqimc.sentinel.api.model.SignedTreeHead;
 import cn.yunqimc.sentinel.client.FederationClient;
 import cn.yunqimc.sentinel.client.HubHealth;
+import cn.yunqimc.sentinel.client.OfficialIntelClient;
 import cn.yunqimc.sentinel.client.SthVerificationResult;
 import cn.yunqimc.sentinel.client.UpdateChecker;
 import cn.yunqimc.sentinel.forensics.ForensicEngine;
@@ -47,7 +48,7 @@ import java.util.function.Supplier;
 public final class YsCommand implements CommandExecutor, TabCompleter {
     private static final long RCON_WAIT_TIMEOUT_MS = 4_000L;
     private static final List<String> SUBCOMMANDS = List.of(
-            "help", "wizard", "join", "doctor", "inspect", "risk", "ip", "report",
+            "help", "wizard", "intel", "join", "doctor", "inspect", "risk", "ip", "report",
             "punish", "revoke", "quarantine", "brake", "purge", "simulate", "update", "reload"
     );
 
@@ -85,6 +86,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
         switch (sub) {
             case "help", "?" -> sender.sendMessage(m.formatAdminHelp());
             case "wizard" -> handleWizard(sender, args);
+            case "intel" -> handleIntel(sender, args);
             case "join" -> handleJoin(sender, args);
             case "doctor" -> handleDoctor(sender);
             case "inspect" -> handleInspect(sender, args);
@@ -135,6 +137,23 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(m.error("无效的共享层级: <t>", "Invalid ConsentTier: <t>", Messages.unparsed("t", args[2])));
                 return;
             }
+            if (tier.allowsEvidenceUpload()) {
+                boolean confirmed = args.length >= 4 && "confirm".equalsIgnoreCase(args[3]);
+                if (!confirmed) {
+                    sender.sendMessage(m.parse(
+                            m.tr(
+                                    "<yellow>⚠ 证据上报须服主明确同意！</yellow> 切换到 <aqua><tier></aqua> 后，本服仅在主动举报/处罚同步时向已配置的联邦 Hub (<url>) 上报 Ed25519 签名取证包（绝不上报私聊/插件列表/原始IP）。\n"
+                                            + "如确认同意，请执行或点击: <click:run_command:'/ys wizard tier <raw> confirm'><green><bold>[确认同意开启 /ys wizard tier <raw> confirm]</bold></green></click>",
+                                    "<yellow>⚠ Explicit owner consent required!</yellow> Switching to <aqua><tier></aqua> enables uploading Ed25519-signed evidence bundles on reports/punishments to your configured Hub (<url>) (never private chat, plugin lists, or raw IPs).\n"
+                                            + "To confirm, run or click: <click:run_command:'/ys wizard tier <raw> confirm'><green><bold>[Confirm Consent: /ys wizard tier <raw> confirm]</bold></green></click>"
+                            ),
+                            Messages.unparsed("tier", m.labelConsentTier(tier)),
+                            Messages.unparsed("url", runtime.config().federation().hubUrl()),
+                            Messages.unparsed("raw", tier.name())
+                    ));
+                    return;
+                }
+            }
             SentinelConfig updated = SentinelConfig.setConsentTier(runtime.plugin(), tier);
             runtime.applyUpdatedConfig(updated);
             sender.sendMessage(m.success("已切换数据共享层级为 <aqua><tier></aqua> 并写入 config.yml。", "ConsentTier updated to <aqua><tier></aqua> and saved.",
@@ -153,6 +172,115 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             return;
         }
         sender.sendMessage(m.formatSetupWizard(runtime.config(), runtime.serverKeyId()));
+    }
+
+    private void handleIntel(CommandSender sender, String[] args) {
+        Messages m = runtime.messages();
+        String action = args.length >= 2 ? args[1].toLowerCase(Locale.ROOT) : "status";
+        switch (action) {
+            case "status" -> {
+                OfficialIntelClient intel = runtime.officialIntelClient();
+                OfficialIntelClient.IntelStatusSnapshot st = intel != null ? intel.status() : null;
+                SentinelConfig cfg = runtime.config();
+                String stateLabel = cfg.effectiveOfficialIntelEnabled()
+                        ? m.tr("已开启 (只读拉取、零上传)", "ENABLED (Pull-Only, Zero Upload)")
+                        : (cfg.isUsingCustomSelfHostedHub()
+                                ? m.tr("已自动停用 (已接入自建 Hub，绝不回连官方)", "AUTO-DISABLED (Self-Hosted Hub Active)")
+                                : m.tr("已关闭", "DISABLED"));
+                sender.sendMessage(m.info(
+                        "官方签名风险情报: <aqua><state></aqua> | 源=<white><url></white> | 信任=<yellow><trust></yellow> (<kid>) | 缓存条目=<green><cnt></green> | STH=<tree> | 状态=<sync> (<msg>)",
+                        "Official Signed Intel: <aqua><state></aqua> | Hub=<white><url></white> | Trust=<yellow><trust></yellow> (<kid>) | Entries=<green><cnt></green> | STH=<tree> | Sync=<sync> (<msg>)",
+                        Messages.unparsed("state", stateLabel),
+                        Messages.unparsed("url", cfg.officialIntel().hubUrl()),
+                        Messages.unparsed("trust", st != null ? st.trustMode().name() : "UNPINNED"),
+                        Messages.unparsed("kid", st != null && !st.pinnedHubKeyId().isEmpty() ? st.pinnedHubKeyId() : "-"),
+                        Messages.unparsed("cnt", st != null ? st.cachedEntryCount() : 0),
+                        Messages.unparsed("tree", st != null ? st.auditTreeSize() : 0),
+                        Messages.unparsed("sync", st != null ? st.lastSyncStatus().name() : "DISABLED"),
+                        Messages.unparsed("msg", st != null ? st.lastMessage() : "-")
+                ));
+            }
+            case "refresh" -> {
+                if (!sender.hasPermission("yunqisentinel.admin")) {
+                    sender.sendMessage(m.noPermission());
+                    return;
+                }
+                OfficialIntelClient intel = runtime.officialIntelClient();
+                if (intel == null || !runtime.config().effectiveOfficialIntelEnabled()) {
+                    sender.sendMessage(m.warn(
+                            "官方签名情报当前未启用。可用 /ys intel on 开启。",
+                            "Official signed intel is currently disabled. Run /ys intel on to enable."
+                    ));
+                    return;
+                }
+                runAsyncWithReplies(sender, () -> {
+                    OfficialIntelClient.SyncResult res = intel.syncNow();
+                    if (res.ok()) {
+                        return List.of(m.success(
+                                "官方签名风险情报同步成功 [<st>]: 条目=<cnt>, Hub=<kid>, treeSize=<tree> (<msg>)",
+                                "Official signed intel synced [<st>]: entries=<cnt>, hub=<kid>, treeSize=<tree> (<msg>)",
+                                Messages.unparsed("st", res.status().name()),
+                                Messages.unparsed("cnt", res.entryCount()),
+                                Messages.unparsed("kid", res.hubKeyId()),
+                                Messages.unparsed("tree", res.auditTreeSize()),
+                                Messages.unparsed("msg", res.message())
+                        ));
+                    }
+                    return List.of(m.warn(
+                            "官方签名风险情报同步未更新 [<st>]: <msg>",
+                            "Official signed intel sync did not update [<st>]: <msg>",
+                            Messages.unparsed("st", res.status().name()),
+                            Messages.unparsed("msg", res.message())
+                    ));
+                });
+            }
+            case "on", "enable" -> {
+                if (!sender.hasPermission("yunqisentinel.owner")) {
+                    sender.sendMessage(m.noPermission());
+                    return;
+                }
+                SentinelConfig updated = SentinelConfig.setOfficialIntelEnabled(runtime.plugin(), true);
+                runtime.applyUpdatedConfig(updated);
+                sender.sendMessage(m.success(
+                        "已开启官方签名风险情报接收（只读零上传）并写入 config.yml。",
+                        "Enabled official signed risk intel reception (pull-only, zero upload) and saved config.yml."
+                ));
+            }
+            case "off", "disable" -> {
+                if (!sender.hasPermission("yunqisentinel.owner")) {
+                    sender.sendMessage(m.noPermission());
+                    return;
+                }
+                SentinelConfig updated = SentinelConfig.setOfficialIntelEnabled(runtime.plugin(), false);
+                runtime.applyUpdatedConfig(updated);
+                sender.sendMessage(m.success(
+                        "已彻底关闭官方签名风险情报接收并写入 config.yml。",
+                        "Disabled official signed risk intel reception and saved config.yml."
+                ));
+            }
+            case "reset-pin" -> {
+                if (!sender.hasPermission("yunqisentinel.owner")) {
+                    sender.sendMessage(m.noPermission());
+                    return;
+                }
+                OfficialIntelClient intel = runtime.officialIntelClient();
+                if (intel != null) {
+                    try {
+                        intel.resetTrustPin();
+                        sender.sendMessage(m.warn(
+                                "已清除官方情报本地 TOFU 公钥与 STH 固定记录，下次同步将重新验证并固定。",
+                                "Cleared local official intel TOFU key & STH pin; next sync will re-verify and pin."
+                        ));
+                    } catch (IOException e) {
+                        sender.sendMessage(m.error("重置失败: <e>", "Reset failed: <e>", Messages.unparsed("e", e.getMessage())));
+                    }
+                }
+            }
+            default -> sender.sendMessage(m.warn(
+                    "用法: /ys intel <status|refresh|on|off|reset-pin>",
+                    "Usage: /ys intel <status|refresh|on|off|reset-pin>"
+            ));
+        }
     }
 
     private void handleJoin(CommandSender sender, String[] args) {
@@ -206,12 +334,23 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             IpIntelService ipSvc = runtime.ipIntelService();
             DualStackIpIndex ipIdx = ipSvc != null ? ipSvc.currentIndex() : DualStackIpIndex.empty();
             FederationClient fed = runtime.federationClient();
+            OfficialIntelClient intel = runtime.officialIntelClient();
+            OfficialIntelClient.IntelStatusSnapshot intelSt = intel != null ? intel.status() : null;
 
             Optional<HubHealth> healthOpt = (fed != null && cfg.federation().effectiveConsentTier().allowsRead())
                     ? fed.checkHealth()
                     : Optional.empty();
             SignedTreeHead pinnedSth = fed != null ? fed.sthPinStore().getPinned().orElse(null) : null;
             SthVerificationResult lastSth = runtime.lastSthCheck();
+
+            String intelLine = cfg.effectiveOfficialIntelEnabled()
+                    ? (m.tr("已开启(只读零上传)", "ON (Pull-Only)")
+                            + " | entries=" + (intelSt != null ? intelSt.cachedEntryCount() : 0)
+                            + " | trust=" + (intelSt != null ? intelSt.trustMode().name() : "UNPINNED")
+                            + " | sync=" + (intelSt != null ? intelSt.lastSyncStatus().name() : "IDLE"))
+                    : (cfg.isUsingCustomSelfHostedHub()
+                            ? m.tr("已停用 (自建 Hub 绝不回连)", "OFF (Self-Hosted Hub)")
+                            : m.tr("已关闭", "OFF"));
 
             String hubLine = healthOpt.isPresent()
                     ? (m.tr("在线", "ONLINE") + " (" + healthOpt.get().hubName() + ", treeSize=" + healthOpt.get().treeSize() + ")")
@@ -232,6 +371,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                                     + "<gray>节点身份:</gray> <aqua><keyid></aqua> <dark_gray>(服名=<srv>, 正版验证=<online>, 集群=<cluster>)</dark_gray>\n"
                                     + "<gray>本地取证 (.yqseg):</gray> <white><segs> 段</white>, <white><events> 条逻辑事件</white>, <aqua><disk></aqua> (<bpe> B/事件), 保留=<ret>天, 丢弃=<drop>\n"
                                     + "<gray>离线双栈 IPDB:</gray> <aqua>IPv4=<v4> 条, IPv6=<v6> 条, ASN段=<asns>, DROP-ASN=<dasn></aqua>\n"
+                                    + "<gray>官方签名情报:</gray> <aqua><intel></aqua>\n"
                                     + "<gray>联邦联防:</gray> <yellow><tier></yellow> | Hub=<white><hub></white> | 离线队列=<white><spool></white>\n"
                                     + "<gray>透明度日志 STH:</gray> <green><sth></green>\n"
                                     + "<gray>出站透明审计:</gray> <dark_aqua><egress></dark_aqua>\n"
@@ -243,6 +383,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                                     + "<gray>Identity:</gray> <aqua><keyid></aqua> <dark_gray>(Server=<srv>, OnlineMode=<online>, Cluster=<cluster>)</dark_gray>\n"
                                     + "<gray>Forensics (.yqseg):</gray> <white><segs> segs</white>, <white><events> logical</white>, <aqua><disk></aqua> (<bpe> B/ev), retention=<ret>d, dropped=<drop>\n"
                                     + "<gray>IPDB (Offline Dual-Stack):</gray> <aqua>v4=<v4> CIDRs, v6=<v6> CIDRs, ASNs=<asns>, DROP-ASN=<dasn></aqua>\n"
+                                    + "<gray>Official Signed Intel:</gray> <aqua><intel></aqua>\n"
                                     + "<gray>Federation:</gray> <yellow><tier></yellow> | Hub=<white><hub></white> | Spool=<white><spool></white>\n"
                                     + "<gray>Transparency STH:</gray> <green><sth></green>\n"
                                     + "<gray>Egress Audit Log:</gray> <dark_aqua><egress></dark_aqua>\n"
@@ -267,6 +408,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                     Messages.unparsed("v6", ipIdx.ipv6CidrCount()),
                     Messages.unparsed("asns", ipIdx.ipv4AsnRangeCount() + ipIdx.ipv6AsnRangeCount()),
                     Messages.unparsed("dasn", ipIdx.droppedAsnCount()),
+                    Messages.unparsed("intel", intelLine),
                     Messages.unparsed("tier", m.labelConsentTier(cfg.federation().effectiveConsentTier())),
                     Messages.unparsed("hub", hubLine),
                     Messages.unparsed("spool", spoolSize),
@@ -783,7 +925,8 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                 case "risk", "report", "punish", "quarantine" -> filterPrefix(onlineNames(), args[1]);
                 case "ip" -> filterPrefix(List.of("refresh", "1.1.1.1", "8.8.8.8"), args[1]);
                 case "inspect" -> filterPrefix(List.of("8", "16", "32", "64"), args[1]);
-                case "join" -> filterPrefix(List.of("http://127.0.0.1:18080", "https://"), args[1]);
+                case "join" -> filterPrefix(List.of("https://sentinel.yunqimc.cn", "http://127.0.0.1:18080"), args[1]);
+                case "intel" -> filterPrefix(List.of("status", "refresh", "on", "off", "reset-pin"), args[1]);
                 case "brake" -> filterPrefix(List.of("on", "off"), args[1]);
                 case "simulate" -> filterPrefix(List.of("tnt", "npc"), args[1]);
                 case "wizard" -> filterPrefix(List.of("tier", "lang"), args[1]);

@@ -116,6 +116,8 @@ public final class LocalGovernanceStore implements AutoCloseable {
     private static final class PersistedState {
         String prevServerBundleSha256 = CryptoUtils.EMPTY_SHA256_HEX;
         long lastPunishmentSyncEpochSec = 0L;
+        boolean officialIntelConsoleNoticeShown = false;
+        boolean officialIntelAdminNoticeShown = false;
         List<LocalReportEntry> reports = new ArrayList<>();
         List<AppealCase> appeals = new ArrayList<>();
         Map<String, List<AdjudicatedIncident>> localIncidents = new LinkedHashMap<>();
@@ -177,6 +179,48 @@ public final class LocalGovernanceStore implements AutoCloseable {
                 state.lastPunishmentSyncEpochSec = epochSec;
                 saveLocked();
             }
+        }
+    }
+
+    /**
+     * Atomically checks and marks the one-time console first-run notice for official signed intel.
+     * Returns {@code true} only on the very first invocation.
+     */
+    public boolean markOfficialIntelConsoleNoticeShownIfFirst() {
+        synchronized (lock) {
+            if (state.officialIntelConsoleNoticeShown) {
+                return false;
+            }
+            state.officialIntelConsoleNoticeShown = true;
+            saveLocked();
+            return true;
+        }
+    }
+
+    /**
+     * Atomically checks and marks the one-time in-game OP/Admin first-join notice for official signed intel.
+     * Returns {@code true} only on the very first invocation.
+     */
+    public boolean markOfficialIntelAdminNoticeShownIfFirst() {
+        synchronized (lock) {
+            if (state.officialIntelAdminNoticeShown) {
+                return false;
+            }
+            state.officialIntelAdminNoticeShown = true;
+            saveLocked();
+            return true;
+        }
+    }
+
+    public boolean isOfficialIntelConsoleNoticeShown() {
+        synchronized (lock) {
+            return state.officialIntelConsoleNoticeShown;
+        }
+    }
+
+    public boolean isOfficialIntelAdminNoticeShown() {
+        synchronized (lock) {
+            return state.officialIntelAdminNoticeShown;
         }
     }
 
