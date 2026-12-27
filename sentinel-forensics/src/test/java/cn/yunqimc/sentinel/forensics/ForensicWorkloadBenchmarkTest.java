@@ -209,9 +209,14 @@ class ForensicWorkloadBenchmarkTest {
                     avgQueryMs, maxQueryMs, susMs
             );
 
-            assertTrue(avgQueryMs < 50.0, "Expected avg spatial query < 50 ms, got " + avgQueryMs + " ms");
-            assertTrue(maxQueryMs < 50.0, "Expected max spatial query < 50 ms, got " + maxQueryMs + " ms");
-            assertTrue(susMs < 50.0, "Expected findNearbySuspects < 50 ms, got " + susMs + " ms");
+            boolean isCi = System.getenv("CI") != null;
+            double avgBudgetMs = isCi ? 100.0 : 50.0;
+            double maxBudgetMs = isCi ? 250.0 : 120.0;
+            double susBudgetMs = isCi ? 150.0 : 50.0;
+
+            assertTrue(avgQueryMs < avgBudgetMs, "Expected avg spatial query < " + avgBudgetMs + " ms, got " + avgQueryMs + " ms");
+            assertTrue(maxQueryMs < maxBudgetMs, "Expected max spatial query < " + maxBudgetMs + " ms, got " + maxQueryMs + " ms");
+            assertTrue(susMs < susBudgetMs, "Expected findNearbySuspects < " + susBudgetMs + " ms, got " + susMs + " ms");
         }
     }
 

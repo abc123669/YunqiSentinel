@@ -21,9 +21,9 @@
 
 | 发行文件 | 体积 | 谁需要下载？ |
 | :--- | :--- | :--- |
-| **`YunqiSentinel-Paper-1.0.0.jar`** | `21.5 MB` | **绝大多数服主只需下载这一个！** 适用于 Paper `1.21.1–1.21.11` / Purpur / Folia，直接丢进 `plugins/` 即可离线使用全部本地取证与 IP 情报能力。 |
-| **`YunqiSentinel-Hub-1.0.0.jar`** | `22.5 MB` | *可选* — 仅当你希望自建多服联防中心（内置 SQLite WAL 与 React 19 WebUI 控制台）时下载。 |
-| **`YunqiSentinel-Velocity-1.0.0.jar`** | `385 KB` | *可选* — 仅当你使用 Velocity `3.4+` 群组代理，希望在进服前拦截高危代理/风险账号时放入代理 `plugins/`。 |
+| **`YunqiSentinel-Paper-1.0.0.jar`** | `20.5 MB` | **绝大多数服主只需下载这一个！** 适用于 Paper `1.21.1–1.21.11` / Purpur / Folia，直接丢进 `plugins/` 即可离线使用全部本地取证与 IP 情报能力。 |
+| **`YunqiSentinel-Hub-1.0.0.jar`** | `21.5 MB` | *可选* — 仅当你希望自建多服联防中心（内置 SQLite WAL 与 React 19 WebUI 控制台）时下载。 |
+| **`YunqiSentinel-Velocity-1.0.0.jar`** | `376 KB` | *可选* — 仅当你使用 Velocity `3.4+` 群组代理，希望在进服前拦截高危代理/风险账号时放入代理 `plugins/`。 |
 | **`SHA256SUMS.txt`** | `290 B` | 全部发行 JAR 的 SHA-256 完整性校验清单。 |
 
 ### 2. 单服 30 秒极速安装（零数据库 · 零 API Key · 零外发）
@@ -78,9 +78,9 @@ java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
 
 | Release Asset | Size | Who Needs It? |
 | :--- | :--- | :--- |
-| **`YunqiSentinel-Paper-1.0.0.jar`** | `21.5 MB` | **Start here!** Drop into `plugins/` on Paper `1.21.1–1.21.11`, Purpur, or Folia for full standalone forensics & offline IP intelligence. |
-| **`YunqiSentinel-Hub-1.0.0.jar`** | `22.5 MB` | *Optional* — Download only if you want to self-host a multi-server Federation Hub (bundles SQLite WAL + React 19 WebUI). |
-| **`YunqiSentinel-Velocity-1.0.0.jar`** | `385 KB` | *Optional* — Drop into Velocity `3.4+` `plugins/` for pre-login dual-stack IP & risk screening. |
+| **`YunqiSentinel-Paper-1.0.0.jar`** | `20.5 MB` | **Start here!** Drop into `plugins/` on Paper `1.21.1–1.21.11`, Purpur, or Folia for full standalone forensics & offline IP intelligence. |
+| **`YunqiSentinel-Hub-1.0.0.jar`** | `21.5 MB` | *Optional* — Download only if you want to self-host a multi-server Federation Hub (bundles SQLite WAL + React 19 WebUI). |
+| **`YunqiSentinel-Velocity-1.0.0.jar`** | `376 KB` | *Optional* — Drop into Velocity `3.4+` `plugins/` for pre-login dual-stack IP & risk screening. |
 | **`SHA256SUMS.txt`** | `290 B` | SHA-256 verification checksums for all three release JARs. |
 
 ### 2. Standalone Server Install in 30 Seconds (Zero DB · Zero API Keys · Zero Egress)
