@@ -1,0 +1,157 @@
+name: CI & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  webui:
+    name: WebUI (Node 24 + pnpm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: webui
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: webui/pnpm-lock.yaml
+
+      - name: Install WebUI dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & typecheck WebUI
+        run: pnpm build
+
+      - name: Upload WebUI bundle for Hub embedding
+        uses: actions/upload-artifact@v4
+        with:
+          name: webui-dist
+          path: webui/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  gradle:
+    name: Gradle Verify & Package (Java 21)
+    needs: webui
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore compiled WebUI bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: webui-dist
+          path: webui/dist
+
+      - name: Setup Eclipse Temurin 21 JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Run full test suite & package single-JAR releases
+        run: |
+          chmod +x gradlew
+          ./gradlew check packageRelease --no-daemon
+
+      - name: Generate SHA-256 release checksums
+        run: |
+          cd dist
+          sha256sum YunqiSentinel-*.jar > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload dist/*.jar release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: yunqisentinel-dist
+          path: |
+            dist/YunqiSentinel-*.jar
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload JUnit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-reports
+          path: "**/build/test-results/test/*.xml"
+          if-no-files-found: ignore
+          retention-days: 14
+
+  docker-verify:
+    name: Docker & Compose Validation
+    needs: webui
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml (SQLite default & PostgreSQL profile)
+        run: |
+          docker compose -f docker/docker-compose.yml config -q
+          YS_PG_PASSWORD=ci-check-only docker compose -f docker/docker-compose.yml --profile postgres config -q
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Hub Docker image (verify multi-stage build)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: false
+          load: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: Publish GitHub Release
+    needs: [gradle, docker-verify]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: yunqisentinel-dist
+          path: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            dist/YunqiSentinel-*.jar
+            dist/SHA256SUMS.txt

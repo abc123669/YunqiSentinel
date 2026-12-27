@@ -1,0 +1,50 @@
+name: YunqiSentinel
+version: '1.0.0'
+main: cn.yunqimc.sentinel.paper.YunqiSentinelPlugin
+api-version: '1.21'
+folia-supported: true
+authors:
+  - YunqiSentinel Contributors
+description: Lightweight cross-server Minecraft security, forensics, IP intelligence & federated governance platform.
+softdepend:
+  - LuckPerms
+  - WorldEdit
+  - FastAsyncWorldEdit
+  - Citizens
+  - Floodgate
+  - Geyser-Spigot
+
+commands:
+  ys:
+    description: YunqiSentinel admin control center
+    aliases:
+      - yunqisentinel
+      - sentinel
+    permission: yunqisentinel.staff
+    usage: /ys [wizard|join|doctor|inspect|risk|ip|report|punish|revoke|quarantine|brake|purge|simulate|update|reload]
+  report:
+    description: Report grief, abuse, or inspect nearby history
+    aliases:
+      - ysreport
+    permission: yunqisentinel.report
+    usage: /report [here [radius] [days]|<player> <reason...>|appeal <reportId> <appealToken> <statement...>]
+
+permissions:
+  yunqisentinel.report:
+    description: Allow players to open /report GUI, inspect nearby grief history, and file reports.
+    default: true
+  yunqisentinel.appeal:
+    description: Allow players to submit appeals with an appeal token.
+    default: true
+  yunqisentinel.staff:
+    description: Allow staff to view alerts, inspect forensics, and use /ys control center.
+    default: op
+  yunqisentinel.admin:
+    description: Allow admins to manage quarantines, punishments, reports, and IPDB refresh.
+    default: op
+  yunqisentinel.owner:
+    description: Allow server owners to join Federation Hub, change consent tiers, toggle emergency brake, and purge data.
+    default: op
+  yunqisentinel.bypass.quarantine:
+    description: Bypass soft quarantine restrictions (disabled by default; never exempts forensic audit).
+    default: false

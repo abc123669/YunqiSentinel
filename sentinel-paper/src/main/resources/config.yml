@@ -1,0 +1,126 @@
+# ==============================================================================
+# YunqiSentinel Configuration / 云栖卫士配置文件
+# Lightweight Cross-Server Security, Forensics, IP Intelligence & Governance
+# 轻量级跨服安全、无截图取证、离线 IP 情报与联邦治理平台
+# ==============================================================================
+
+# Display language / 显示语言: zh_CN | en_US
+language: zh_CN
+
+# Human-readable name of this server / 本服显示名称
+server-name: "MyMinecraftServer"
+
+# Operator cluster identifier (servers run by the same owner/team share 1 cluster cap)
+# 运营集群标识（同一服主/团队名下的多台服务器共享同一投票与风险权重上限）
+operator-cluster-id: "default-cluster"
+
+# ------------------------------------------------------------------------------
+# Federation / 联邦联防配置
+# Default: TIER_0_LOCAL_ONLY (strictly offline, ZERO outbound network packets!)
+# 默认仅本地运行（零外发数据包）。使用 /ys join <HubURL> <邀请令牌> 可一键接入联盟。
+# ------------------------------------------------------------------------------
+federation:
+  enabled: false
+  hub-url: "http://127.0.0.1:18080"
+  # Consent tiers / 数据共享层级:
+  #   TIER_0_LOCAL_ONLY        - Strictly local, zero egress / 仅本地运行（零外发）
+  #   TIER_1_READ_ONLY         - Query Hub risk & STH only / 仅只读联防查询
+  #   TIER_2_VERIFIED_EVIDENCE - Submit Ed25519-signed evidence bundles / 共享签名取证包
+  #   TIER_3_EVASION_TELEMETRY - Explicit opt-in rotating HMAC IP token telemetry / 显式开启规避关联遥测
+  consent-tier: "TIER_0_LOCAL_ONLY"
+  enrollment-token: ""
+  # Write 100% of outbound Hub requests (secrets redacted) to plugins/YunqiSentinel/egress-audit.jsonl
+  # 开启出站透明审计日志，服主可完整核查所有离服数据（敏感凭证自动脱敏）
+  egress-audit-enabled: true
+  sync-interval-seconds: 60
+  # Pinned Hub Ed25519 public key (automatically populated by /ys join)
+  # 固定的 Hub Ed25519 公钥（执行 /ys join 后自动写入）
+  hub-public-key-base64: ""
+  # Set true ONLY if this server runs behind Velocity/BungeeCord with verified online-mode forwarding
+  # 仅当本服位于已开启正版转发的 Velocity/Bungee 代理后端时设为 true
+  proxy-online-mode: false
+
+# ------------------------------------------------------------------------------
+# Local Enforcement Policy per Wanted Level / 本地自治处置策略（按通缉等级 L0-L5）
+# Options / 可选动作: NONE | STAFF_ALERT | ELEVATED_MONITOR | SOFT_QUARANTINE | TEMP_BAN | DENY_JOIN
+# Servers always keep 100% local autonomy — the Hub never force-bans your players.
+# 本服始终保持 100% 自治权，联邦只提供签名证据与风险评估。
+# ------------------------------------------------------------------------------
+policy:
+  L0: NONE
+  L1: STAFF_ALERT
+  L2: ELEVATED_MONITOR
+  L3: SOFT_QUARANTINE
+  L4: DENY_JOIN
+  L5: DENY_JOIN
+
+# ------------------------------------------------------------------------------
+# Local Columnar Zstd Forensics (.yqseg) / 本地列式压缩取证引擎
+# Supports 15-30+ days no-screenshot /report here investigation with tiny disk footprint.
+# 支持 15-30+ 天无截图 /report here 破坏追查，占用极低且免外部数据库。
+# ------------------------------------------------------------------------------
+forensics:
+  enabled: true
+  retention-days: 30
+  burst-window-seconds: 5
+  player-inspect-radius: 16
+  player-inspect-max-days: 30
+
+# ------------------------------------------------------------------------------
+# Offline Dual-Stack IPv4/IPv6 Intelligence / 离线双栈 IP 情报引擎
+# Zero API keys required; protects CN game accelerators (UU/迅游) & mobile CGNAT.
+# 零 API Key 开箱即用；内置国内加速器与运营商 CGNAT 防误杀保护。
+# ------------------------------------------------------------------------------
+ipdb:
+  enabled: true
+  auto-refresh: true
+  refresh-interval-minutes: 360
+  # Optional GitHub raw mirror prefix for CN networks, e.g. "https://ghfast.top/"
+  # 国内网络可选 GitHub 镜像前缀，例如 "https://ghfast.top/"
+  github-mirror: ""
+  # Block Spamhaus DROP hijacked/botnet ranges at login / 登录时拦截 Spamhaus DROP 恶意僵尸网段
+  block-spamhaus-drop: true
+  # Silently notify staff when a player joins via Tor Exit / Commercial VPN / Proxy
+  # 当玩家通过 Tor/VPN/代理加入时静默提醒管理员（默认不封禁）
+  warn-tor-vpn: true
+  # Exempt established trusted players from automated IP warnings/blocks
+  # 豁免高信誉老玩家，避免误伤正常使用加速器的玩家
+  exempt-trusted-players: true
+
+# ------------------------------------------------------------------------------
+# Behavioral Anomaly Monitor (Anti-Grief & Anti-Admin-Abuse)
+# 行为异常监控（识别恶意 TNT / NPC 实体卡服 / 管理员滥权，不干扰正常管理命令）
+# ------------------------------------------------------------------------------
+anomaly-monitor:
+  enabled: true
+  # Keep true so OP/Admins/Owners are equally audited for mass TNT/NPC/command abuse
+  # 保持 true 以对 OP/管理员/服主同等审计（滥权事件将升级由独立治理员复核）
+  audit-privileged-actors: true
+  window-seconds: 10
+  tnt-threshold: 12
+  npc-entity-threshold: 18
+  block-break-threshold: 180
+  dangerous-command-threshold: 3
+  mspt-lag-threshold: 50.0
+  auto-report-to-hub: true
+
+# ------------------------------------------------------------------------------
+# Emergency Brake / 紧急熔断制止（实验性功能）
+# EXPERIMENTAL — DISABLED BY DEFAULT!
+# 实验性功能 —— 默认严格关闭！
+# When enabled, automatically cancels ongoing TNT/NPC/entity storms and soft-quarantines
+# the offending actor (including OP/Admins if quarantine-privileged-actors is true).
+# 仅在服主明确启用后生效，可自动拦截正在进行的炸服/刷实体攻击并临时软隔离行为人。
+# ------------------------------------------------------------------------------
+emergency-brake:
+  enabled: false
+  cancel-tnt-and-spawns: true
+  auto-quarantine-actor: true
+  quarantine-privileged-actors: true
+
+# ------------------------------------------------------------------------------
+# Asynchronous Non-Blocking Release Checker / 异步非阻塞版本更新检测
+# ------------------------------------------------------------------------------
+update-checker:
+  enabled: true
+  repo: "YunqiMC/YunqiSentinel"

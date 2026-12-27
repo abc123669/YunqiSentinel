@@ -1,0 +1,128 @@
+# YunqiSentinel Offline Seed Ranges (Air-Gapped Zero-Network Bootstrap)
+# Format: CIDR | CATEGORY | ASN | CC | ORG
+
+# ---- Cloudflare Official IPv4 & IPv6 (TRUSTED_CDN, AS13335) ----
+1.0.0.0/24 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+1.1.1.0/24 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+173.245.48.0/20 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+103.21.244.0/22 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+103.22.200.0/22 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+103.31.4.0/22 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+141.101.64.0/18 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+108.162.192.0/18 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+190.93.240.0/20 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+188.114.96.0/20 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+197.234.240.0/22 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+198.41.128.0/17 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+162.158.0.0/15 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+104.16.0.0/13 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+104.24.0.0/14 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+172.64.0.0/13 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+131.0.72.0/22 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+
+2400:cb00::/32 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+2606:4700::/32 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+2803:f800::/32 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+2405:b500::/32 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+2405:8100::/32 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+2a06:98c0::/29 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+2c0f:f248::/32 | TRUSTED_CDN | 13335 | US | Cloudflare, Inc.
+
+# ---- Fastly Core CDN Ranges (TRUSTED_CDN, AS54113) ----
+151.101.0.0/16 | TRUSTED_CDN | 54113 | US | Fastly, Inc.
+199.232.0.0/16 | TRUSTED_CDN | 54113 | US | Fastly, Inc.
+2a04:4e40::/32 | TRUSTED_CDN | 54113 | US | Fastly, Inc.
+2a04:4e42::/32 | TRUSTED_CDN | 54113 | US | Fastly, Inc.
+
+# ---- Chinese Game Accelerators (GAME_ACCELERATOR) ----
+59.111.0.0/16 | GAME_ACCELERATOR | 45062 | CN | NetEase UU / NetEase Inc.
+115.236.112.0/20 | GAME_ACCELERATOR | 45062 | CN | NetEase UU / NetEase Inc.
+103.71.120.0/22 | GAME_ACCELERATOR | 137263 | HK | NetEase UU Overseas
+103.135.240.0/22 | GAME_ACCELERATOR | 131659 | CN | NetEase Interactive / UU Relay
+103.173.128.0/22 | GAME_ACCELERATOR | 146834 | CN | XunYou Network Technology
+2401:b180::/32 | GAME_ACCELERATOR | 45062 | CN | NetEase UU / NetEase Inc.
+
+# ---- Chinese Cloud & Accelerator Relays (CN_CLOUD_RELAY) ----
+47.52.0.0/14 | CN_CLOUD_RELAY | 45102 | CN | Alibaba Cloud Global
+47.88.0.0/13 | CN_CLOUD_RELAY | 45102 | CN | Alibaba Cloud Global
+47.96.0.0/12 | CN_CLOUD_RELAY | 37963 | CN | Alibaba Cloud (Hangzhou)
+39.96.0.0/13 | CN_CLOUD_RELAY | 37963 | CN | Alibaba Cloud (Hangzhou)
+120.24.0.0/14 | CN_CLOUD_RELAY | 37963 | CN | Alibaba Cloud (Hangzhou)
+2400:3200::/32 | CN_CLOUD_RELAY | 37963 | CN | Alibaba Cloud (Hangzhou)
+
+43.128.0.0/13 | CN_CLOUD_RELAY | 132203 | SG | Tencent Cloud International
+101.32.0.0/14 | CN_CLOUD_RELAY | 132203 | SG | Tencent Cloud International
+119.28.0.0/15 | CN_CLOUD_RELAY | 132203 | SG | Tencent Cloud International
+129.204.0.0/16 | CN_CLOUD_RELAY | 45090 | CN | Tencent Cloud Computing
+150.158.0.0/16 | CN_CLOUD_RELAY | 45090 | CN | Tencent Cloud Computing
+2402:4e00::/32 | CN_CLOUD_RELAY | 45090 | CN | Tencent Cloud Computing
+
+114.115.0.0/16 | CN_CLOUD_RELAY | 55990 | CN | Huawei Cloud Service
+121.36.0.0/15 | CN_CLOUD_RELAY | 55990 | CN | Huawei Cloud Service
+124.70.0.0/15 | CN_CLOUD_RELAY | 136907 | HK | Huawei Cloud International
+2407:c080::/32 | CN_CLOUD_RELAY | 55990 | CN | Huawei Cloud Service
+
+180.184.0.0/16 | CN_CLOUD_RELAY | 137718 | CN | Volcano Engine
+2400:dd01::/32 | CN_CLOUD_RELAY | 137718 | CN | Volcano Engine
+
+128.1.0.0/16 | CN_CLOUD_RELAY | 21859 | US | Zenlayer Inc.
+2602:ffea::/36 | CN_CLOUD_RELAY | 21859 | US | Zenlayer Inc.
+
+# ---- Chinese High-NAT Carriers (MOBILE_CGNAT) ----
+114.80.0.0/12 | MOBILE_CGNAT | 4134 | CN | China Telecom (CHINANET)
+116.224.0.0/12 | MOBILE_CGNAT | 4134 | CN | China Telecom (CHINANET)
+180.152.0.0/13 | MOBILE_CGNAT | 4134 | CN | China Telecom (CHINANET)
+240e::/20 | MOBILE_CGNAT | 4134 | CN | China Telecom (CHINANET)
+
+112.64.0.0/14 | MOBILE_CGNAT | 4837 | CN | China Unicom Backbone (CHINA169)
+123.112.0.0/12 | MOBILE_CGNAT | 4837 | CN | China Unicom Backbone (CHINA169)
+2408:8000::/20 | MOBILE_CGNAT | 4837 | CN | China Unicom Backbone (CHINA169)
+
+111.0.0.0/10 | MOBILE_CGNAT | 9808 | CN | China Mobile Communications Group
+117.128.0.0/10 | MOBILE_CGNAT | 9808 | CN | China Mobile Communications Group
+120.192.0.0/10 | MOBILE_CGNAT | 9808 | CN | China Mobile Communications Group
+2409:8000::/20 | MOBILE_CGNAT | 9808 | CN | China Mobile Communications Group
+
+# ---- Major Global Datacenters (DATACENTER) ----
+3.0.0.0/9 | DATACENTER | 16509 | US | Amazon.com / AWS
+52.0.0.0/11 | DATACENTER | 16509 | US | Amazon.com / AWS
+54.64.0.0/11 | DATACENTER | 16509 | US | Amazon.com / AWS
+2600:1f00::/24 | DATACENTER | 16509 | US | Amazon.com / AWS
+
+34.64.0.0/10 | DATACENTER | 396982 | US | Google Cloud
+35.184.0.0/13 | DATACENTER | 15169 | US | Google LLC
+2600:1900::/28 | DATACENTER | 396982 | US | Google Cloud
+
+20.0.0.0/11 | DATACENTER | 8075 | US | Microsoft Corporation / Azure
+40.64.0.0/10 | DATACENTER | 8075 | US | Microsoft Corporation / Azure
+2603:1000::/24 | DATACENTER | 8075 | US | Microsoft Corporation / Azure
+
+104.131.0.0/16 | DATACENTER | 14061 | US | DigitalOcean LLC
+134.122.0.0/16 | DATACENTER | 14061 | US | DigitalOcean LLC
+159.65.0.0/16 | DATACENTER | 14061 | US | DigitalOcean LLC
+2604:a880::/32 | DATACENTER | 14061 | US | DigitalOcean LLC
+
+95.216.0.0/15 | DATACENTER | 24940 | DE | Hetzner Online GmbH
+116.202.0.0/15 | DATACENTER | 24940 | DE | Hetzner Online GmbH
+2a01:4f8::/32 | DATACENTER | 24940 | DE | Hetzner Online GmbH
+2a01:4f9::/32 | DATACENTER | 24940 | DE | Hetzner Online GmbH
+
+51.38.0.0/16 | DATACENTER | 16276 | FR | OVH SAS
+51.68.0.0/16 | DATACENTER | 16276 | FR | OVH SAS
+2001:41d0::/32 | DATACENTER | 16276 | FR | OVH SAS
+
+45.32.0.0/16 | DATACENTER | 20473 | US | The Constant Company / Vultr
+45.63.0.0/16 | DATACENTER | 20473 | US | The Constant Company / Vultr
+2001:19f0::/32 | DATACENTER | 20473 | US | The Constant Company / Vultr
+
+45.33.0.0/16 | DATACENTER | 63949 | US | Akamai Connected Cloud / Linode
+45.79.0.0/16 | DATACENTER | 63949 | US | Akamai Connected Cloud / Linode
+2600:3c00::/28 | DATACENTER | 63949 | US | Akamai Connected Cloud / Linode
+
+129.146.0.0/16 | DATACENTER | 31898 | US | Oracle Corporation / OCI
+132.145.0.0/16 | DATACENTER | 31898 | US | Oracle Corporation / OCI
+2603:c020::/32 | DATACENTER | 31898 | US | Oracle Corporation / OCI
+
+5.189.128.0/18 | DATACENTER | 51167 | DE | Contabo GmbH
+161.97.64.0/18 | DATACENTER | 51167 | DE | Contabo GmbH
+2a02:c207::/32 | DATACENTER | 51167 | DE | Contabo GmbH

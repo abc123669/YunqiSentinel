@@ -1,0 +1,123 @@
+# ==============================================================================
+# YunqiSentinel Federation Hub — Production Docker Compose
+#
+# Quick Start (Zero-Ops SQLite WAL — recommended for up to ~5,000 concurrent players):
+#   docker compose -f docker/docker-compose.yml up -d
+#   docker compose -f docker/docker-compose.yml logs -f sentinel-hub
+#
+# First-run bootstrap credentials (Owner/Reviewer Bearer tokens & /ys join command):
+#   docker compose -f docker/docker-compose.yml exec sentinel-hub cat /data/bootstrap-credentials.txt
+#
+# Optional Large-Federation PostgreSQL Profile (10,000+ players / high write concurrency):
+#   1. Uncomment the YS_DB_URL, YS_DB_USER, YS_DB_PASSWORD lines under `sentinel-hub`
+#      (or define them in a `.env` file beside this compose file).
+#   2. Launch with the `postgres` profile:
+#        docker compose -f docker/docker-compose.yml --profile postgres up -d
+# ==============================================================================
+
+name: yunqisentinel
+
+services:
+  sentinel-hub:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: ghcr.io/yunqimc/yunqisentinel-hub:1.0.0
+    container_name: yunqisentinel-hub
+    restart: unless-stopped
+    ports:
+      - "${YS_BIND_IP:-0.0.0.0}:${YS_HUB_PORT:-18080}:18080"
+    environment:
+      JAVA_OPTS: "${JAVA_OPTS:--Xms64m -Xmx256m -XX:+UseG1GC}"
+      YS_DATA_DIR: "/data"
+      YS_HUB_HOST: "0.0.0.0"
+      YS_HUB_PORT: "18080"
+      YS_HUB_NAME: "${YS_HUB_NAME:-YunqiSentinel Federation Hub}"
+      # Set YS_PUBLIC_URL to your reverse-proxied HTTPS URL for 1-line `/ys join` commands
+      YS_PUBLIC_URL: "${YS_PUBLIC_URL:-http://localhost:18080}"
+      YS_AUTO_REFRESH_IP_FEEDS: "${YS_AUTO_REFRESH_IP_FEEDS:-true}"
+      YS_IP_REFRESH_MINUTES: "${YS_IP_REFRESH_MINUTES:-360}"
+      YS_CORS_ALLOW_ORIGIN: "${YS_CORS_ALLOW_ORIGIN:-*}"
+      # Optional GitHub raw mirror prefix for mainland China networks (e.g. https://ghfast.top/)
+      YS_GITHUB_MIRROR_PREFIX: "${YS_GITHUB_MIRROR_PREFIX:-}"
+      # Set to true to enable the optional ~726k-range IPtoASN IPv4+IPv6 global BGP table
+      YS_ENABLE_LARGE_ASN_FEED: "${YS_ENABLE_LARGE_ASN_FEED:-false}"
+      YS_REVIEW_QUORUM: "${YS_REVIEW_QUORUM:-1}"
+      # Optional explicit passphrase for Ed25519 key-at-rest AES-256-GCM encryption
+      # (auto-generated into /data/.hub-key-passphrase with mode 0600 when left empty)
+      YS_KEY_PASSPHRASE: "${YS_KEY_PASSPHRASE:-}"
+
+      # ------------------------------------------------------------------------
+      # Database Configuration:
+      #   Default: zero-ops SQLite WAL at /data/hub.db (leave YS_DB_URL empty).
+      #   Large Federations (--profile postgres): uncomment the three lines below
+      #   (or export them via .env) and run with `--profile postgres`.
+      # ------------------------------------------------------------------------
+      # YS_DB_URL: "jdbc:postgresql://postgres:5432/${YS_PG_DB:-yunqisentinel}"
+      # YS_DB_USER: "${YS_PG_USER:-sentinel}"
+      # YS_DB_PASSWORD: "${YS_PG_PASSWORD:?Set YS_PG_PASSWORD in .env when using --profile postgres}"
+      YS_DB_URL: "${YS_DB_URL:-}"
+      YS_DB_USER: "${YS_DB_USER:-}"
+      YS_DB_PASSWORD: "${YS_DB_PASSWORD:-}"
+    volumes:
+      - sentinel-hub-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18080/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    networks:
+      - sentinel-net
+
+  # ----------------------------------------------------------------------------
+  # Optional PostgreSQL 17 Backend (activated ONLY via `--profile postgres`)
+  # Recommended for large multi-ten-thousand-player federations (16-conn HikariCP pool).
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:17-alpine
+    container_name: yunqisentinel-postgres
+    profiles:
+      - postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${YS_PG_DB:-yunqisentinel}"
+      POSTGRES_USER: "${YS_PG_USER:-sentinel}"
+      POSTGRES_PASSWORD: "${YS_PG_PASSWORD:-sentinel-change-me-in-production}"
+      PGDATA: "/var/lib/postgresql/data/pgdata"
+    volumes:
+      - sentinel-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${YS_PG_USER:-sentinel} -d ${YS_PG_DB:-yunqisentinel}"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    networks:
+      - sentinel-net
+
+volumes:
+  sentinel-hub-data:
+    driver: local
+  sentinel-pg-data:
+    driver: local
+
+networks:
+  sentinel-net:
+    driver: bridge
