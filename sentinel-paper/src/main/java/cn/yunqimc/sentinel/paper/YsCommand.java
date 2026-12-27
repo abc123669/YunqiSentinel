@@ -47,7 +47,7 @@ import java.util.function.Supplier;
 public final class YsCommand implements CommandExecutor, TabCompleter {
     private static final long RCON_WAIT_TIMEOUT_MS = 4_000L;
     private static final List<String> SUBCOMMANDS = List.of(
-            "wizard", "join", "doctor", "inspect", "risk", "ip", "report",
+            "help", "wizard", "join", "doctor", "inspect", "risk", "ip", "report",
             "punish", "revoke", "quarantine", "brake", "purge", "simulate", "update", "reload"
     );
 
@@ -83,6 +83,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
 
         String sub = args[0].toLowerCase(Locale.ROOT);
         switch (sub) {
+            case "help", "?" -> sender.sendMessage(m.formatAdminHelp());
             case "wizard" -> handleWizard(sender, args);
             case "join" -> handleJoin(sender, args);
             case "doctor" -> handleDoctor(sender);
@@ -99,8 +100,8 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             case "update" -> handleUpdate(sender);
             case "reload" -> handleReload(sender);
             default -> sender.sendMessage(m.warn(
-                    "未知子命令。可用: /ys <wizard|join|doctor|inspect|risk|ip|report|punish|revoke|quarantine|brake|purge|simulate|update|reload>",
-                    "Unknown subcommand. Usage: /ys <wizard|join|doctor|inspect|risk|ip|report|punish|revoke|quarantine|brake|purge|simulate|update|reload>"
+                    "未知子命令。输入 /ys help 查看帮助，可用: /ys <help|wizard|join|doctor|inspect|risk|ip|report|punish|revoke|quarantine|brake|purge|simulate|update|reload>",
+                    "Unknown subcommand. Run /ys help for reference: /ys <help|wizard|join|doctor|inspect|risk|ip|report|punish|revoke|quarantine|brake|purge|simulate|update|reload>"
             ));
         }
         return true;
@@ -137,7 +138,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             SentinelConfig updated = SentinelConfig.setConsentTier(runtime.plugin(), tier);
             runtime.applyUpdatedConfig(updated);
             sender.sendMessage(m.success("已切换数据共享层级为 <aqua><tier></aqua> 并写入 config.yml。", "ConsentTier updated to <aqua><tier></aqua> and saved.",
-                    Messages.unparsed("tier", tier.name())));
+                    Messages.unparsed("tier", m.labelConsentTier(tier))));
             return;
         }
         if (args.length >= 3 && "lang".equalsIgnoreCase(args[1])) {
@@ -213,27 +214,42 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             SthVerificationResult lastSth = runtime.lastSthCheck();
 
             String hubLine = healthOpt.isPresent()
-                    ? ("ONLINE (" + healthOpt.get().hubName() + ", treeSize=" + healthOpt.get().treeSize() + ")")
-                    : (cfg.federation().effectiveConsentTier().allowsRead() ? "OFFLINE / UNREACHABLE" : "LOCAL_ONLY (TIER_0)");
+                    ? (m.tr("在线", "ONLINE") + " (" + healthOpt.get().hubName() + ", treeSize=" + healthOpt.get().treeSize() + ")")
+                    : (cfg.federation().effectiveConsentTier().allowsRead()
+                            ? m.tr("离线/不可达", "OFFLINE / UNREACHABLE")
+                            : m.tr("仅本地离线 (TIER_0)", "LOCAL_ONLY (TIER_0)"));
             String sthLine = pinnedSth != null
                     ? ("treeSize=" + pinnedSth.treeSize() + ", root=" + shortHex(pinnedSth.rootHashHex())
                     + (lastSth != null ? " [" + lastSth.status().name() + "]" : ""))
-                    : "UNPINNED";
+                    : m.tr("未固定 (离线模式)", "UNPINNED");
             String egressPath = fed != null ? fed.egressLogger().auditFilePath().toString() : "-";
             int spoolSize = fed != null ? fed.spoolQueue().size() : 0;
 
             return List.of(m.parse(
-                    "<dark_gray>━━━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel Doctor</bold></gradient><dark_gray> ━━━━━━━━━━</dark_gray>\n"
-                            + "<gray>Platform:</gray> <white><plat></white> <dark_gray>|</dark_gray> <gray>Java:</gray> <white><java></white> <dark_gray>|</dark_gray> <gray>MSPT:</gray> <aqua><mspt>ms</aqua>\n"
-                            + "<gray>Identity:</gray> <aqua><keyid></aqua> <dark_gray>(Server=<srv>, OnlineMode=<online>, Cluster=<cluster>)</dark_gray>\n"
-                            + "<gray>Forensics (.yqseg):</gray> <white><segs> segs</white>, <white><events> logical</white>, <aqua><disk></aqua> (<bpe> B/ev), retention=<ret>d, dropped=<drop>\n"
-                            + "<gray>IPDB (Offline Dual-Stack):</gray> <aqua>v4=<v4> CIDRs, v6=<v6> CIDRs, ASNs=<asns>, DROP-ASN=<dasn></aqua>\n"
-                            + "<gray>Federation:</gray> <yellow><tier></yellow> | Hub=<white><hub></white> | Spool=<white><spool></white>\n"
-                            + "<gray>Transparency STH:</gray> <green><sth></green>\n"
-                            + "<gray>Egress Audit Log:</gray> <dark_aqua><egress></dark_aqua>\n"
-                            + "<gray>Emergency Brake (Experimental):</gray> " + (cfg.emergencyBrake().enabled() ? "<red><bold>ENABLED</bold></red>" : "<green>DISABLED (Safe Default)</green>")
-                            + " <dark_gray>| Active Quarantines: <quar></dark_gray>\n"
-                            + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
+                    m.tr(
+                            "<dark_gray>━━━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel 自检诊断</bold></gradient><dark_gray> ━━━━━━━━━━</dark_gray>\n"
+                                    + "<gray>运行平台:</gray> <white><plat></white> <dark_gray>|</dark_gray> <gray>Java:</gray> <white><java></white> <dark_gray>|</dark_gray> <gray>MSPT:</gray> <aqua><mspt>ms</aqua>\n"
+                                    + "<gray>节点身份:</gray> <aqua><keyid></aqua> <dark_gray>(服名=<srv>, 正版验证=<online>, 集群=<cluster>)</dark_gray>\n"
+                                    + "<gray>本地取证 (.yqseg):</gray> <white><segs> 段</white>, <white><events> 条逻辑事件</white>, <aqua><disk></aqua> (<bpe> B/事件), 保留=<ret>天, 丢弃=<drop>\n"
+                                    + "<gray>离线双栈 IPDB:</gray> <aqua>IPv4=<v4> 条, IPv6=<v6> 条, ASN段=<asns>, DROP-ASN=<dasn></aqua>\n"
+                                    + "<gray>联邦联防:</gray> <yellow><tier></yellow> | Hub=<white><hub></white> | 离线队列=<white><spool></white>\n"
+                                    + "<gray>透明度日志 STH:</gray> <green><sth></green>\n"
+                                    + "<gray>出站透明审计:</gray> <dark_aqua><egress></dark_aqua>\n"
+                                    + "<gray>实验性紧急熔断:</gray> " + (cfg.emergencyBrake().enabled() ? "<red><bold>已启用</bold></red>" : "<green>已关闭 (安全默认)</green>")
+                                    + " <dark_gray>| 当前软隔离: <quar> 人</dark_gray>\n"
+                                    + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
+                            "<dark_gray>━━━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel Doctor</bold></gradient><dark_gray> ━━━━━━━━━━</dark_gray>\n"
+                                    + "<gray>Platform:</gray> <white><plat></white> <dark_gray>|</dark_gray> <gray>Java:</gray> <white><java></white> <dark_gray>|</dark_gray> <gray>MSPT:</gray> <aqua><mspt>ms</aqua>\n"
+                                    + "<gray>Identity:</gray> <aqua><keyid></aqua> <dark_gray>(Server=<srv>, OnlineMode=<online>, Cluster=<cluster>)</dark_gray>\n"
+                                    + "<gray>Forensics (.yqseg):</gray> <white><segs> segs</white>, <white><events> logical</white>, <aqua><disk></aqua> (<bpe> B/ev), retention=<ret>d, dropped=<drop>\n"
+                                    + "<gray>IPDB (Offline Dual-Stack):</gray> <aqua>v4=<v4> CIDRs, v6=<v6> CIDRs, ASNs=<asns>, DROP-ASN=<dasn></aqua>\n"
+                                    + "<gray>Federation:</gray> <yellow><tier></yellow> | Hub=<white><hub></white> | Spool=<white><spool></white>\n"
+                                    + "<gray>Transparency STH:</gray> <green><sth></green>\n"
+                                    + "<gray>Egress Audit Log:</gray> <dark_aqua><egress></dark_aqua>\n"
+                                    + "<gray>Emergency Brake (Experimental):</gray> " + (cfg.emergencyBrake().enabled() ? "<red><bold>ENABLED</bold></red>" : "<green>DISABLED (Safe Default)</green>")
+                                    + " <dark_gray>| Active Quarantines: <quar></dark_gray>\n"
+                                    + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
+                    ),
                     Messages.unparsed("plat", runtime.scheduler().platformName() + " " + runtime.scheduler().platformVersion()),
                     Messages.unparsed("java", System.getProperty("java.version")),
                     Messages.unparsed("mspt", String.format(Locale.ROOT, "%.1f", runtime.scheduler().currentMspt())),
@@ -251,7 +267,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                     Messages.unparsed("v6", ipIdx.ipv6CidrCount()),
                     Messages.unparsed("asns", ipIdx.ipv4AsnRangeCount() + ipIdx.ipv6AsnRangeCount()),
                     Messages.unparsed("dasn", ipIdx.droppedAsnCount()),
-                    Messages.unparsed("tier", cfg.federation().effectiveConsentTier().name()),
+                    Messages.unparsed("tier", m.labelConsentTier(cfg.federation().effectiveConsentTier())),
                     Messages.unparsed("hub", hubLine),
                     Messages.unparsed("spool", spoolSize),
                     Messages.unparsed("sth", sthLine),
@@ -269,6 +285,13 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
+        if (args.length >= 2 && ("help".equalsIgnoreCase(args[1]) || "?".equals(args[1]))) {
+            sender.sendMessage(m.info(
+                    "用法: /ys inspect [半径] [天数] [行为人] | 控制台: /ys inspect <世界> <x> <y> <z> [半径] [天数] [行为人]",
+                    "Usage: /ys inspect [radius] [days] [actor] | Console: /ys inspect <world> <x> <y> <z> [radius] [days] [actor]"
+            ));
+            return;
+        }
         String world;
         int x, y, z;
         int radius = runtime.config().forensics().playerInspectRadius();
@@ -375,13 +398,25 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(m.info("正在异步刷新离线 IPDB 开源情报源...", "Refreshing open IPDB feeds asynchronously..."));
             ipSvc.refreshFeedsAsync().thenAccept(rep -> dispatchReply(sender, () -> {
                 DualStackIpIndex idx = ipSvc.currentIndex();
+                long totalFeeds = rep.feedResults().size();
+                long failedFeeds = rep.feedResults().stream()
+                        .filter(r -> r.status() == IpIntelService.FeedRefreshStatus.FAILED)
+                        .count();
+                long okFeeds = totalFeeds - failedFeeds;
+                String mirrorHint = failedFeeds > 0
+                        ? m.tr("（有 " + failedFeeds + " 个源失败，如在国内网络请在 config.yml 配置 ipdb.github-mirror）",
+                               " (" + failedFeeds + " feed(s) failed; check network or configure ipdb.github-mirror)")
+                        : "";
                 sender.sendMessage(m.success(
-                        "IPDB 刷新完成 (<ms>ms): IPv4=<v4>, IPv6=<v6>, DroppedASNs=<dasn>",
-                        "IPDB refreshed (<ms>ms): IPv4=<v4>, IPv6=<v6>, DroppedASNs=<dasn>",
+                        "IPDB 刷新完成 (<ms>ms): 情报源 <ok>/<tot>, IPv4=<v4>, IPv6=<v6>, 恶意ASN=<dasn><hint>",
+                        "IPDB refreshed (<ms>ms): feeds <ok>/<tot>, IPv4=<v4>, IPv6=<v6>, DroppedASNs=<dasn><hint>",
                         Messages.unparsed("ms", rep.elapsedMillis()),
+                        Messages.unparsed("ok", okFeeds),
+                        Messages.unparsed("tot", totalFeeds),
                         Messages.unparsed("v4", idx.ipv4CidrCount()),
                         Messages.unparsed("v6", idx.ipv6CidrCount()),
-                        Messages.unparsed("dasn", idx.droppedAsnCount())
+                        Messages.unparsed("dasn", idx.droppedAsnCount()),
+                        Messages.unparsed("hint", mirrorHint)
                 ));
             }));
             return;
@@ -482,7 +517,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                     "Published punishment event <aqua><id></aqua>: <white><p></white> -> <yellow><act></yellow> (<reason>)",
                     Messages.unparsed("id", ev.eventId()),
                     Messages.unparsed("p", target.username()),
-                    Messages.unparsed("act", action.name()),
+                    Messages.unparsed("act", m.isChinese() ? (action.labelZh() + " (" + action.name() + ")") : action.name()),
                     Messages.unparsed("reason", reason)
             ));
         });
@@ -747,6 +782,8 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             return switch (sub) {
                 case "risk", "report", "punish", "quarantine" -> filterPrefix(onlineNames(), args[1]);
                 case "ip" -> filterPrefix(List.of("refresh", "1.1.1.1", "8.8.8.8"), args[1]);
+                case "inspect" -> filterPrefix(List.of("8", "16", "32", "64"), args[1]);
+                case "join" -> filterPrefix(List.of("http://127.0.0.1:18080", "https://"), args[1]);
                 case "brake" -> filterPrefix(List.of("on", "off"), args[1]);
                 case "simulate" -> filterPrefix(List.of("tnt", "npc"), args[1]);
                 case "wizard" -> filterPrefix(List.of("tier", "lang"), args[1]);
@@ -757,6 +794,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
         if (args.length == 3) {
             return switch (sub) {
                 case "report" -> filterPrefix(Arrays.stream(IncidentCategory.values()).map(Enum::name).toList(), args[2]);
+                case "inspect" -> filterPrefix(List.of("7", "15", "30"), args[2]);
                 case "punish" -> filterPrefix(List.of("DENY_JOIN", "TEMP_BAN", "SOFT_QUARANTINE", "STAFF_ALERT"), args[2]);
                 case "quarantine" -> filterPrefix(List.of("off"), args[2]);
                 case "simulate" -> filterPrefix(onlineNames(), args[2]);
@@ -765,6 +803,9 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                         : filterPrefix(List.of("zh_CN", "en_US"), args[2]);
                 default -> List.of();
             };
+        }
+        if (args.length == 4 && "inspect".equals(sub)) {
+            return filterPrefix(onlineNames(), args[3]);
         }
         if (args.length == 4 && "simulate".equals(sub)) {
             return filterPrefix(List.of("25", "30", "privileged", "admin"), args[3]);

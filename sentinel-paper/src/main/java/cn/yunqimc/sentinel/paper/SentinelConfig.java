@@ -174,7 +174,7 @@ public record SentinelConfig(
 
         UpdateCheckerSettings updates = new UpdateCheckerSettings(
                 cfg.getBoolean("update-checker.enabled", true),
-                nonBlankOrDefault(cfg.getString("update-checker.repo"), "YunqiMC/YunqiSentinel")
+                nonBlankOrDefault(cfg.getString("update-checker.repo"), "abc123669/YunqiSentinel")
         );
 
         return new SentinelConfig(

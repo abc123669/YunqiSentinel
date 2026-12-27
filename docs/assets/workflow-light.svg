@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380" role="img" aria-label="YunqiSentinel Two-Track Incident Response Workflows">
+  <title>YunqiSentinel Incident Workflows — Delayed Griefing Investigation &amp; Insider Admin Abuse Defense</title>
+  <defs>
+    <pattern id="wf-grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#D8E0E7" stroke-width="0.6" stroke-opacity="0.52"/>
+    </pattern>
+    <marker id="wf-arr-em-light" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0D8A65"/>
+    </marker>
+    <marker id="wf-arr-am-light" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#B45309"/>
+    </marker>
+    <clipPath id="wf-clip-light">
+      <rect x="1" y="1" width="1198" height="378" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#wf-clip-light)">
+    <rect width="1200" height="380" fill="#FFFFFF"/>
+    <rect width="1200" height="380" fill="url(#wf-grid-light)"/>
+
+    <!-- Header -->
+    <text x="32" y="34" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="19" font-weight="800" fill="#1F2328" letter-spacing="-0.4">Core Incident Workflows · 两大核心场景实战链路</text>
+    <text x="1168" y="34" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" fill="#57606A">NO CLIENT MODS REQUIRED  ·  CRYPTOGRAPHICALLY VERIFIABLE</text>
+
+    <!-- =============================================================== -->
+    <!-- TRACK A: PLAYER SELF-SERVICE FORENSICS (y=50..196, h=146)       -->
+    <!-- =============================================================== -->
+    <rect x="32" y="50" width="1136" height="146" rx="10" fill="#F6F8FA" stroke="#9AD7C2" stroke-width="1.2"/>
+    <rect x="52" y="63" width="118" height="24" rx="5" fill="#E7F6F0" stroke="#9AD7C2" stroke-width="1"/>
+    <text x="111" y="79" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="700" fill="#0A6A4D">TRACK A · 取证</text>
+    <text x="184" y="80" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="700" fill="#1F2328">玩家半个月后无截图自助查熊</text>
+    <text x="1148" y="80" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="600" fill="#0D8A65">ZERO SCREENSHOTS · 9 ms SPATIAL SCAN</text>
+
+    
+    <g transform="translate(52, 100)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#0D8A65" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#0D8A65" letter-spacing="0.5">STEP 01 · 延迟发现</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">15 天后发现家被拆</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">无截图、无录像，不知嫌疑人</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">Delayed grief discovery</text>
+    </g>    <line x1="306" y1="141" x2="330" y2="141" stroke="#0D8A65" stroke-width="2" marker-end="url(#wf-arr-em-light)"/>
+    <g transform="translate(334, 100)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#0D8A65" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#0D8A65" letter-spacing="0.5">STEP 02 · 空间检索</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">执行 /report here</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">9 ms 扫描本地 .yqseg 取证段</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">64×64 SuperChunk Bloom</text>
+    </g>    <line x1="588" y1="141" x2="612" y2="141" stroke="#0D8A65" stroke-width="2" marker-end="url(#wf-arr-em-light)"/>
+    <g transform="translate(616, 100)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#0D8A65" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#0D8A65" letter-spacing="0.5">STEP 03 · 签名留证</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">锁定嫌疑人 &amp; 证据包</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">自动采集方块/容器记录并签名</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">Ed25519 Signed Evidence</text>
+    </g>    <line x1="870" y1="141" x2="894" y2="141" stroke="#0D8A65" stroke-width="2" marker-end="url(#wf-arr-em-light)"/>
+    <g transform="translate(898, 100)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#0D8A65" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#0D8A65" letter-spacing="0.5">STEP 04 · 透明裁决</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">2 步提交 + 防误封复核</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">原生箱子 GUI 确认 · 独立审核</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">Zero blind ban · Appealable</text>
+    </g>
+
+    <!-- =============================================================== -->
+    <!-- TRACK B: INSIDER ADMIN ABUSE DEFENSE (y=212..358, h=146)        -->
+    <!-- =============================================================== -->
+    <rect x="32" y="212" width="1136" height="146" rx="10" fill="#F6F8FA" stroke="#E7C586" stroke-width="1.2"/>
+    <rect x="52" y="225" width="132" height="24" rx="5" fill="#FEF5E7" stroke="#E7C586" stroke-width="1"/>
+    <text x="118" y="241" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="700" fill="#92400E">TRACK B · 抗滥权</text>
+    <text x="198" y="242" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="700" fill="#1F2328">管理员滥权刷 TNT / Mannequin NPC 卡服</text>
+    <text x="1148" y="242" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="600" fill="#B45309">PRIVILEGED AUDIT · FORCED RECUSAL</text>
+
+    
+    <g transform="translate(52, 262)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#B45309" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#B45309" letter-spacing="0.5">STEP 01 · 特权破坏</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">OP 狂放 TNT / 刷 NPC</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">高频点燃爆炸物或刷 Mannequin</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">Insider abuse / TPS attack</text>
+    </g>    <line x1="306" y1="303" x2="330" y2="303" stroke="#B45309" stroke-width="2" marker-end="url(#wf-arr-am-light)"/>
+    <g transform="translate(334, 262)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#B45309" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#B45309" letter-spacing="0.5">STEP 02 · 静默审计</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">静默监控识别滥权</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">特权账号同等审计 · 区分正常 /ban</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">audit-privileged-actors: true</text>
+    </g>    <line x1="588" y1="303" x2="612" y2="303" stroke="#B45309" stroke-width="2" marker-end="url(#wf-arr-am-light)"/>
+    <g transform="translate(616, 262)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#B45309" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#B45309" letter-spacing="0.5">STEP 03 · 强制回避</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">签名取证 → 独立 Steward</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">自动升级工单 · 原集群强制回避</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">HTTP 403 Same-Cluster Recusal</text>
+    </g>    <line x1="870" y1="303" x2="894" y2="303" stroke="#B45309" stroke-width="2" marker-end="url(#wf-arr-am-light)"/>
+    <g transform="translate(898, 262)">
+      <rect width="250" height="82" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <line x1="12" y1="1.5" x2="238" y2="1.5" stroke="#B45309" stroke-width="2.5" stroke-linecap="round" stroke-opacity="0.9"/>
+      <text x="14" y="21" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="700" fill="#B45309" letter-spacing="0.5">STEP 04 · 可控处置</text>
+      <text x="14" y="42" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13.5" font-weight="700" fill="#1F2328">可选紧急熔断 + 审计账本</text>
+      <text x="14" y="60" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.2" fill="#57606A">实验性熔断默认关闭 · 写入账本</text>
+      <text x="14" y="74" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#6E7781">Opt-in Brake · RFC 9162 Merkle</text>
+    </g>
+  </g>
+
+  <rect x="1" y="1" width="1198" height="378" rx="14" fill="none" stroke="#D0D7DE" stroke-width="1.2"/>
+</svg>

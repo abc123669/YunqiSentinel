@@ -70,6 +70,13 @@ forensics:
 # Offline Dual-Stack IPv4/IPv6 Intelligence / 离线双栈 IP 情报引擎
 # Zero API keys required; protects CN game accelerators (UU/迅游) & mobile CGNAT.
 # 零 API Key 开箱即用；内置国内加速器与运营商 CGNAT 防误杀保护。
+# Loads bundled offline seed + 12 default open feeds (Spamhaus DROP/ASN-DROP,
+# FireHOL L1, IPsum L3, Tor Exits, X4BNet VPN/DC v4/v6, Cloudflare v4/v6).
+# Optional large global BGP table (iptoasn_combined, ~726k ranges) is opt-in on
+# the Federation Hub (enableLargeAsnFeed / YS_ENABLE_LARGE_ASN_FEED) to keep
+# game-server memory footprint minimal.
+# 默认加载内置离线种子与 12 个开源情报源；可选全量 BGP 映射源 iptoasn_combined
+# 默认关闭以保持游戏服极低内存占用，可在联邦 Hub 按需开启。
 # ------------------------------------------------------------------------------
 ipdb:
   enabled: true
@@ -123,4 +130,4 @@ emergency-brake:
 # ------------------------------------------------------------------------------
 update-checker:
   enabled: true
-  repo: "YunqiMC/YunqiSentinel"
+  repo: "abc123669/YunqiSentinel"

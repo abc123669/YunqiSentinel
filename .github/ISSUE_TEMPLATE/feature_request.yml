@@ -1,0 +1,72 @@
+name: "✨ Feature Request / 功能建议"
+description: "Propose a new capability, platform adapter, or workflow improvement / 提议新功能、平台适配器或工作流改进"
+title: "[Feature]: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve **YunqiSentinel**!
+        Please keep our non-negotiable architectural boundaries in mind when proposing changes:
+        - **Fail-closed privacy (`TIER_0_LOCAL_ONLY` default) & zero raw IP storage/egress**
+        - **Local server autonomy** (Hub advises; member servers decide enforcement)
+        - **Zero blind IP auto-bans** & **single-cluster risk cap (`L2_CAUTION`)**
+        - **Pure Java 21 core** with zero platform imports outside adapter modules
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: "Affected Component / 涉及模块"
+      description: "Which part of YunqiSentinel does this proposal target? / 本次功能建议主要涉及哪个模块？"
+      options:
+        - "sentinel-paper (Paper / Purpur / Folia Plugin & GUIs)"
+        - "sentinel-velocity (Velocity 3.4+ Edge Proxy)"
+        - "sentinel-hub (Federation Hub REST/SSE & Storage)"
+        - "webui (React Operations Workbench)"
+        - "sentinel-forensics (.yqseg Columnar Engine & Causal Taint)"
+        - "sentinel-ipdb (Dual-Stack IPv4/IPv6 & Open Feeds)"
+        - "sentinel-risk (Trust/Risk Scoring, Evasion Correlator, EigenTrust & Abuse Detector)"
+        - "sentinel-crypto (Ed25519, JCS, ReplayGuard & Merkle Log)"
+        - "sentinel-client (HTTP Client, Egress Audit & Offline Spool)"
+        - "New Platform Adapter (Fabric / NeoForge / Sponge / etc.)"
+        - "Deployment / Packaging (Docker, Install Scripts, CI)"
+        - "Documentation / Localization (zh_CN / en_US)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem Statement / 问题与痛点"
+      description: "Describe the operational pain point, threat scenario, or missing capability / 请描述当前的运维痛点、威胁场景或缺失能力"
+      placeholder: "As a server owner / moderator / federation steward, I struggle when..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed Solution / 建议方案"
+      description: "Describe the desired behavior, command/API shape, or UX flow / 描述期望的功能行为、命令/接口形式或交互流程"
+      placeholder: "Outline how you envision this feature working..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives & Privacy/Security Impact / 备选方案与隐私安全影响"
+      description: "Have you considered workarounds? Does this affect consent tiers, data retention, or Folia tick-thread safety? / 是否考虑过替代方案？是否影响隐私共享层级、数据保留或 Folia 线程安全？"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: contribute_pr
+    attributes:
+      label: "Willingness to Contribute a PR / 是否愿意提交 PR 实现"
+      options:
+        - "Yes — I can submit a PR once design is aligned / 愿意，设计确认后可提交 PR"
+        - "Maybe — open to contributing with maintainer guidance / 在维护者指导下可以尝试"
+        - "No — proposing the idea only / 暂不提交，仅提议功能"
+    validations:
+      required: true

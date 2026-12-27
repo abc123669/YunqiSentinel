@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="YunqiSentinel — Open-Source Minecraft Security, Forensics and Cryptographic Federation">
+  <title>YunqiSentinel — Open-Source Minecraft Security, Forensics and Cryptographic Federation</title>
+  <defs>
+    
+    <linearGradient id="ys-h-dark-en-rim" x1="18" y1="10" x2="110" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="48%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#0A6E50"/>
+    </linearGradient>
+    <linearGradient id="ys-h-dark-en-core" x1="64" y1="16" x2="64" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#112A24"/>
+      <stop offset="60%" stop-color="#0B1B18"/>
+      <stop offset="100%" stop-color="#071311"/>
+    </linearGradient>
+    <linearGradient id="ys-h-dark-en-cloud" x1="28" y1="68" x2="100" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4A3"/>
+      <stop offset="55%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#2DD4A3"/>
+    </linearGradient>
+    <linearGradient id="ys-h-dark-en-diamond" x1="64" y1="34" x2="64" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ECFDF5"/>
+      <stop offset="100%" stop-color="#6EE7B7"/>
+    </linearGradient>
+    
+    <pattern id="grid-dark-en" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#222B35" stroke-width="0.75" stroke-opacity="0.42"/>
+    </pattern>
+    <radialGradient id="ambient-dark-en" cx="86%" cy="22%" r="48%">
+      <stop offset="0%" stop-color="#2DD4A3" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#2DD4A3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="top-rule-dark-en" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4A3" stop-opacity="0.9"/>
+      <stop offset="45%" stop-color="#10B981" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.15"/>
+    </linearGradient>
+    <clipPath id="hero-clip-dark-en">
+      <rect x="1" y="1" width="1198" height="358" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#hero-clip-dark-en)">
+    <!-- Base canvas -->
+    <rect width="1200" height="360" fill="#0D1117"/>
+    <!-- Architectural Swiss grid -->
+    <rect width="1200" height="360" fill="url(#grid-dark-en)"/>
+    <!-- Subtle restrained emerald radial sheen top-right -->
+    <rect width="1200" height="360" fill="url(#ambient-dark-en)"/>
+
+    <!-- Subtle Isometric Radar & Merkle Lattice Motif (top-right, ~10% opacity, zero clutter) -->
+    <g fill="none" stroke="#2DD4A3">
+      <!-- Concentric geometric hexagon radar rings centered at (1048, 108) -->
+      <polygon points="1048,26 1119,67 1119,149 1048,190 977,149 977,67" stroke-opacity="0.11" stroke-width="1"/>
+      <polygon points="1048,54 1095,81 1095,135 1048,162 1001,135 1001,81" stroke-opacity="0.22" stroke-width="1"/>
+      <polygon points="1048,80 1072,94 1072,122 1048,136 1024,122 1024,94" stroke-opacity="0.22" stroke-width="1.2"/>
+      <!-- Precision telemetry axes -->
+      <line x1="930" y1="108" x2="1170" y2="108" stroke-opacity="0.11" stroke-width="1" stroke-dasharray="4 4"/>
+      <line x1="1048" y1="0" x2="1048" y2="215" stroke-opacity="0.11" stroke-width="1" stroke-dasharray="4 4"/>
+      <!-- Subtle Merkle tree lattice vectors -->
+      <path d="M 884 186 L 936 142 L 977 149 M 936 142 L 966 96 L 1001 81 M 1119 67 L 1164 42 M 1119 149 L 1168 178"
+            stroke-opacity="0.22" stroke-width="1"/>
+      <circle cx="1048" cy="108" r="3.5" fill="#2DD4A3" fill-opacity="0.35" stroke="none"/>
+      <circle cx="977" cy="149" r="2.8" fill="#2DD4A3" fill-opacity="0.28" stroke="none"/>
+      <circle cx="1001" cy="81" r="2.8" fill="#38BDF8" fill-opacity="0.30" stroke="none"/>
+      <circle cx="1119" cy="67" r="2.8" fill="#2DD4A3" fill-opacity="0.28" stroke="none"/>
+      <circle cx="936" cy="142" r="2.5" fill="#38BDF8" fill-opacity="0.26" stroke="none"/>
+    </g>
+
+    <!-- Crisp top hairline rule -->
+    <rect x="0" y="0" width="1200" height="3" fill="url(#top-rule-dark-en)"/>
+
+    <!-- Top Eyebrow Row -->
+    <circle cx="54" cy="42" r="3.5" fill="#2DD4A3"/>
+    <text x="66" y="46" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="600" fill="#8B949E" letter-spacing="0.8">JAVA 21  ·  PAPER / PURPUR / FOLIA / VELOCITY  ·  MPL-2.0</text>
+    <text x="1152" y="46" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="600" fill="#2DD4A3" letter-spacing="0.6">TIER 0 LOCAL-FIRST  ·  ZERO BLIND BANS</text>
+
+    <!-- Primary Brand Lockup -->
+    <g transform="translate(46, 68) scale(0.92)">
+      
+    <!-- Outer subtle dark edge for crisp contrast on white & dark surfaces -->
+    <path d="M64 6 L112 24.5 L112 67.5 C112 91.5 91.5 110.2 64 122 C36.5 110.2 16 91.5 16 67.5 L16 24.5 Z"
+          fill="url(#ys-h-dark-en-rim)" stroke="#084C38" stroke-width="1.5" stroke-linejoin="miter"/>
+
+    <!-- Top-left specular architectural bevel -->
+    <path d="M64 8.5 L109.5 26 L109.5 67 C109.5 89.6 90 107.4 64 119 C38 107.4 18.5 89.6 18.5 67 L18.5 26 Z"
+          fill="none" stroke="#A7F3D0" stroke-opacity="0.45" stroke-width="1.2"/>
+
+    <!-- Inner recessed deep jade plate -->
+    <path d="M64 15.5 L103 30.5 L103 66.5 C103 85.8 86.2 101.4 64 111.5 C41.8 101.4 25 85.8 25 66.5 L25 30.5 Z"
+          fill="url(#ys-h-dark-en-core)" stroke="#1E6B55" stroke-width="1.2"/>
+
+    <!-- Subtle internal radar guide arc & Merkle branches -->
+    <circle cx="64" cy="51" r="21" fill="none" stroke="#2DD4A3" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="3 3"/>
+    <path d="M64 23 L64 34 M42 40 L51 45 M86 40 L77 45" stroke="#2DD4A3" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="64" cy="23" r="2.2" fill="#6EE7B7"/>
+    <circle cx="42" cy="40" r="2.1" fill="#2DD4A3"/>
+    <circle cx="86" cy="40" r="2.1" fill="#2DD4A3"/>
+
+    <!-- Center Sentinel Merkle Diamond -->
+    <polygon points="64,34 80,50 64,66 48,50" fill="none" stroke="url(#ys-h-dark-en-diamond)" stroke-width="2.4" stroke-linejoin="miter"/>
+    <polygon points="64,41.5 72.5,50 64,58.5 55.5,50" fill="#2DD4A3"/>
+    <circle cx="64" cy="50" r="2.3" fill="#071311"/>
+
+    <!-- Precision horizontal radar ticks -->
+    <line x1="33" y1="50" x2="43" y2="50" stroke="#2DD4A3" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
+    <line x1="85" y1="50" x2="95" y2="50" stroke="#2DD4A3" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
+
+    <!-- Stylized Cloud-Horizon Crest ('云栖') — architectural layered ridge -->
+    <path d="M31 76.5 C36 70.5 44.5 69.5 51.5 73.5 C55.5 67.5 64 66 71.5 70 C77.5 66.8 86 67.8 92 73.5 L97 76.5"
+          fill="none" stroke="url(#ys-h-dark-en-cloud)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M37 85.5 C44.5 81 53.5 80.5 64 83.2 C74.5 80.5 83.5 81 91 85.5"
+          fill="none" stroke="#2DD4A3" stroke-opacity="0.72" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M47 94 L64 101.5 L81 94"
+          fill="none" stroke="#10B981" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+    </g>
+
+    <!-- Brand Wordmark + Companion Badge -->
+    <text x="184" y="120" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="48" font-weight="800" fill="#F0F6FC" letter-spacing="-1.3">YunqiSentinel</text>
+    <rect x="518" y="90" width="56" height="26" rx="6" fill="#0F2923" stroke="#1D5848" stroke-width="1"/>
+    <text x="546.0" y="107.5" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#5EEAD4" letter-spacing="0.4">v1.0</text>
+
+    <!-- Subtitle & Tagline -->
+    <text x="184" y="155" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="18.5" font-weight="600" fill="#F0F6FC">Open-Source Minecraft Security, Forensics &amp; Cryptographic Federation</text>
+    <text x="184" y="185" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="500" fill="#8B949E">Zero Blind Bans · Anti-Abuse Governance · Ultra-Light Forensics · Offline IPv4/IPv6 Intel · Merkle Transparency</text>
+
+    <!-- Clean Horizontal Divider -->
+    <line x1="48" y1="212" x2="1152" y2="212" stroke="#2B3440" stroke-width="1"/>
+
+    <!-- 4-Metric Telemetry Strip -->
+    
+    <g transform="translate(48, 232)">
+      <rect width="264" height="92" rx="8" fill="#161B22" stroke="#2B3440" stroke-width="1"/>
+      <rect x="0" y="14" width="3" height="24" rx="1.5" fill="#2DD4A3"/>
+      <text x="16" y="34" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="21.5" font-weight="700" fill="#F0F6FC" letter-spacing="-0.4">0.56 B/event</text>
+      <text x="16" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#F0F6FC">.yqseg Columnar Zstd-3</text>
+      <text x="16" y="78" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#8B949E">274 KiB / 500k mixed events</text>
+    </g>
+    <g transform="translate(328, 232)">
+      <rect width="264" height="92" rx="8" fill="#161B22" stroke="#2B3440" stroke-width="1"/>
+      <rect x="0" y="14" width="3" height="24" rx="1.5" fill="#2DD4A3"/>
+      <text x="16" y="34" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="21.5" font-weight="700" fill="#F0F6FC" letter-spacing="-0.4">1.39 µs</text>
+      <text x="16" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#F0F6FC">Offline IPv4/IPv6 Lookup</text>
+      <text x="16" y="78" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#8B949E">96,890 live global CIDR ranges</text>
+    </g>
+    <g transform="translate(608, 232)">
+      <rect width="264" height="92" rx="8" fill="#161B22" stroke="#2B3440" stroke-width="1"/>
+      <rect x="0" y="14" width="3" height="24" rx="1.5" fill="#F59E0B"/>
+      <text x="16" y="34" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="21.5" font-weight="700" fill="#F0F6FC" letter-spacing="-0.4">L2 Cluster Cap</text>
+      <text x="16" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#F0F6FC">Zero Unilateral Global Bans</text>
+      <text x="16" y="78" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#8B949E">R_fed ≤ 43.9 · Independent Review</text>
+    </g>
+    <g transform="translate(888, 232)">
+      <rect width="264" height="92" rx="8" fill="#161B22" stroke="#2B3440" stroke-width="1"/>
+      <rect x="0" y="14" width="3" height="24" rx="1.5" fill="#38BDF8"/>
+      <text x="16" y="34" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="19" font-weight="700" fill="#F0F6FC" letter-spacing="-0.4">Ed25519 + RFC 9162</text>
+      <text x="16" y="58" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#F0F6FC">Tamper-Evident Merkle Log</text>
+      <text x="16" y="78" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#8B949E">RFC 8785 JCS · Signed STH Proofs</text>
+    </g>
+  </g>
+
+  <!-- Crisp outer border -->
+  <rect x="1" y="1" width="1198" height="358" rx="14" fill="none" stroke="#2B3440" stroke-width="1.2"/>
+</svg>

@@ -24,7 +24,14 @@ public final class ForensicBypassPolicy {
             "ender_chest",
             "hopper",
             "item_vault",
-            "storage"
+            "storage",
+            "furnace",
+            "smoker",
+            "brewing_stand",
+            "crafter",
+            "decorated_pot",
+            "chiseled_bookshelf",
+            "jukebox"
     };
 
     private static final String[] HIGH_VALUE_EXACT_OR_SUBSTR = {
@@ -32,9 +39,15 @@ public final class ForensicBypassPolicy {
             "spawner",
             "dragon_egg",
             "diamond_block",
-            "netherite_block",
+            "diamond_ore",
+            "netherite",
             "ancient_debris",
-            "skull"
+            "skull",
+            "conduit",
+            "heavy_core",
+            "enchanting_table",
+            "lodestone",
+            "respawn_anchor"
     };
 
     private final Set<String> extraBypassSubjects = new CopyOnWriteArraySet<>();
@@ -67,6 +80,11 @@ public final class ForensicBypassPolicy {
             if (path.contains(token)) {
                 return true;
             }
+        }
+
+        // TNT blocks/minecarts: never coalesce placed or broken TNT
+        if (path.equals("tnt") || path.endsWith("_tnt") || path.startsWith("tnt_")) {
+            return true;
         }
 
         // Signs: sign, oak_sign, oak_wall_sign, oak_hanging_sign, etc. (avoid false positives like "design")

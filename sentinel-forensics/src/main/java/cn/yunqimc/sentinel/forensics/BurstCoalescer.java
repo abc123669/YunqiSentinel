@@ -27,7 +27,7 @@ public final class BurstCoalescer {
     public static final int MAX_AABB_SPAN = 64;
     public static final int MAX_BURST_COUNT = 65_535;
     public static final int MAX_OPEN_BUCKETS = 4096;
-    public static final int DEFAULT_PLAYER_BURST_THRESHOLD = 16;
+    public static final int DEFAULT_PLAYER_BURST_THRESHOLD = 32;
     public static final int AUTOMATION_BURST_THRESHOLD = 2;
 
     // Spawn storm detector: >10 same-type spawns / 10s / chunk
@@ -188,10 +188,25 @@ public final class BurstCoalescer {
             long spanSec = Math.max(0L, lastEpochSec - firstEpochSec);
             int distinctSubjects = subjectCounts != null ? subjectCounts.size() : 1;
             String topName = dictionary.subject(topSubjectId);
-            String summary = "top=" + topName
-                    + ";count=" + count
-                    + ";span=" + spanSec + "s"
-                    + (distinctSubjects > 1 ? ";kinds=" + distinctSubjects : "");
+            StringBuilder summary = new StringBuilder(96);
+            summary.append("top=").append(topName)
+                    .append(";count=").append(count)
+                    .append(";span=").append(spanSec).append('s');
+            if (distinctSubjects > 1 && subjectCounts != null) {
+                summary.append(";kinds=").append(distinctSubjects);
+                summary.append(";mix=");
+                java.util.List<Map.Entry<Integer, Integer>> topEntries = new java.util.ArrayList<>(subjectCounts.entrySet());
+                topEntries.sort((a, b) -> {
+                    int c = Integer.compare(b.getValue(), a.getValue());
+                    return c != 0 ? c : Integer.compare(a.getKey(), b.getKey());
+                });
+                int limit = Math.min(3, topEntries.size());
+                for (int i = 0; i < limit; i++) {
+                    if (i > 0) summary.append(',');
+                    Map.Entry<Integer, Integer> entry = topEntries.get(i);
+                    summary.append(dictionary.subject(entry.getKey())).append(':').append(entry.getValue());
+                }
+            }
             out.accept(MemRecord.burst(
                     lastEpochSec,
                     key.worldId(),
@@ -204,7 +219,7 @@ public final class BurstCoalescer {
                     lastAux,
                     mergedFlags,
                     count,
-                    summary
+                    summary.toString()
             ));
         }
     }

@@ -9,6 +9,7 @@ import cn.yunqimc.sentinel.api.model.PunishmentSyncEvent;
 import cn.yunqimc.sentinel.api.model.RiskProfile;
 import cn.yunqimc.sentinel.api.model.WantedLevel;
 import cn.yunqimc.sentinel.forensics.CausalTaintTracker;
+import cn.yunqimc.sentinel.forensics.ForensicDictionary;
 import cn.yunqimc.sentinel.forensics.ForensicEngine;
 import cn.yunqimc.sentinel.ipdb.IpIntelService;
 import net.kyori.adventure.text.Component;
@@ -24,6 +25,7 @@ import org.bukkit.block.data.Directional;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -38,6 +40,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.SignChangeEvent;
 import org.bukkit.event.block.TNTPrimeEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityPlaceEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
@@ -254,10 +257,14 @@ public final class SecurityEventListener implements Listener {
 
         ForensicEngine engine = runtime.forensicEngine();
         if (engine != null) {
+            long now = Instant.now().getEpochSecond();
+            ForensicDictionary.ActorEntry autoCause = resolveAutomationCause(engine, player, kind, world, now);
             engine.recordBlock(
-                    Instant.now().getEpochSecond(), world, block.getX(), block.getY(), block.getZ(),
+                    now, world, block.getX(), block.getY(), block.getZ(),
                     id.canonicalKey(), player.getName(), kind, player.getClass().getName(),
-                    null, null, ForensicAction.BLOCK_BREAK, matKey, 0, false, null
+                    autoCause != null ? autoCause.key() : null,
+                    autoCause != null ? autoCause.displayName() : null,
+                    ForensicAction.BLOCK_BREAK, matKey, 0, false, null
             );
         }
         if (!kind.isAutomation()) {
@@ -295,7 +302,7 @@ public final class SecurityEventListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockIgnite(BlockIgniteEvent event) {
-        Player player = event.getPlayer();
+        Player player = resolvePlayerOrShooter(event.getPlayer(), event.getIgnitingEntity());
         if (player == null) {
             return;
         }
@@ -308,6 +315,62 @@ public final class SecurityEventListener implements Listener {
         if (runtime.anomalyShield().isBrakeActiveFor(id.canonicalKey())) {
             event.setCancelled(true);
             notifyQuarantined(player);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockIgniteRecord(BlockIgniteEvent event) {
+        ForensicEngine engine = runtime.forensicEngine();
+        if (engine == null) {
+            return;
+        }
+        Block block = event.getBlock();
+        String world = block.getWorld().getName();
+        long now = Instant.now().getEpochSecond();
+        int worldId = engine.dictionary().internWorld(world);
+
+        Player player = resolvePlayerOrShooter(event.getPlayer(), event.getIgnitingEntity());
+        if (player != null) {
+            PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
+            ActorKind kind = resolveActorKind(player);
+            int actorId = engine.dictionary().internActor(kind, id.canonicalKey(), player.getName());
+            if (!kind.isAutomation()) {
+                engine.taintTracker().taintBlock(worldId, block.getX(), block.getY(), block.getZ(), actorId, now);
+            }
+            // Normal FLINT_AND_STEEL triggers BlockPlaceEvent(FIRE); record all other ignitions
+            // (FIREBALL / ARROW / etc.) here so Flame Arrows & Fire Charges are never missed.
+            if (event.getCause() != BlockIgniteEvent.IgniteCause.FLINT_AND_STEEL) {
+                engine.recordBlock(
+                        now, world, block.getX(), block.getY(), block.getZ(),
+                        id.canonicalKey(), player.getName(), kind, player.getClass().getName(),
+                        null, null, ForensicAction.FIRE_LAVA_PLACE,
+                        "minecraft:fire", 0, false, event.getCause().name()
+                );
+            }
+            return;
+        }
+
+        // Propagate causal taint across fire spread, dispenser fire charges, or player-poured lava
+        int rootActorId = 0;
+        if (event.getIgnitingEntity() != null) {
+            rootActorId = engine.taintTracker().resolveEntityCause(event.getIgnitingEntity().getEntityId(), now);
+        }
+        if (rootActorId == 0 && event.getIgnitingBlock() != null) {
+            Block src = event.getIgnitingBlock();
+            rootActorId = engine.taintTracker().resolveBlockCause(worldId, src.getX(), src.getY(), src.getZ(), now);
+        }
+        if (rootActorId > 0) {
+            engine.taintTracker().taintBlock(worldId, block.getX(), block.getY(), block.getZ(), rootActorId, now);
+            ForensicDictionary.ActorEntry rootEntry = engine.dictionary().actor(rootActorId);
+            if (event.getCause() != BlockIgniteEvent.IgniteCause.SPREAD) {
+                engine.recordBlock(
+                        now, world, block.getX(), block.getY(), block.getZ(),
+                        "#fire", "#fire", ActorKind.SYSTEM, null,
+                        rootEntry != null ? rootEntry.key() : null,
+                        rootEntry != null ? rootEntry.displayName() : null,
+                        ForensicAction.FIRE_LAVA_PLACE, "minecraft:fire", 0, false, event.getCause().name()
+                );
+            }
         }
     }
 
@@ -326,11 +389,20 @@ public final class SecurityEventListener implements Listener {
 
         ForensicEngine engine = runtime.forensicEngine();
         if (engine != null) {
+            long now = Instant.now().getEpochSecond();
+            ForensicDictionary.ActorEntry autoCause = resolveAutomationCause(engine, player, kind, world, now);
             engine.recordBlock(
-                    Instant.now().getEpochSecond(), world, block.getX(), block.getY(), block.getZ(),
+                    now, world, block.getX(), block.getY(), block.getZ(),
                     id.canonicalKey(), player.getName(), kind, player.getClass().getName(),
-                    null, null, action, matKey, 0, false, null
+                    autoCause != null ? autoCause.key() : null,
+                    autoCause != null ? autoCause.displayName() : null,
+                    action, matKey, 0, false, null
             );
+            if (action == ForensicAction.FIRE_LAVA_PLACE && !kind.isAutomation()) {
+                int worldId = engine.dictionary().internWorld(world);
+                int actorId = engine.dictionary().internActor(kind, id.canonicalKey(), player.getName());
+                engine.taintTracker().taintBlock(worldId, block.getX(), block.getY(), block.getZ(), actorId, now);
+            }
         }
     }
 
@@ -342,16 +414,38 @@ public final class SecurityEventListener implements Listener {
             notifyQuarantined(player);
             return;
         }
-        if (event.getBucket() == Material.LAVA_BUCKET) {
-            Block b = event.getBlock();
-            ForensicEngine engine = runtime.forensicEngine();
-            if (engine != null) {
-                PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
-                engine.recordBlock(
-                        Instant.now().getEpochSecond(), b.getWorld().getName(), b.getX(), b.getY(), b.getZ(),
-                        id.canonicalKey(), player.getName(), resolveActorKind(player), player.getClass().getName(),
-                        null, null, ForensicAction.FIRE_LAVA_PLACE, "minecraft:lava_bucket", 0, false, null
-                );
+        PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
+        if (runtime.anomalyShield().isBrakeActiveFor(id.canonicalKey())) {
+            event.setCancelled(true);
+            notifyQuarantined(player);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBucketEmptyRecord(PlayerBucketEmptyEvent event) {
+        if (event.getBucket() != Material.LAVA_BUCKET) {
+            return;
+        }
+        Player player = event.getPlayer();
+        Block b = event.getBlock();
+        ForensicEngine engine = runtime.forensicEngine();
+        if (engine != null) {
+            long now = Instant.now().getEpochSecond();
+            String world = b.getWorld().getName();
+            PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
+            ActorKind kind = resolveActorKind(player);
+            ForensicDictionary.ActorEntry autoCause = resolveAutomationCause(engine, player, kind, world, now);
+            engine.recordBlock(
+                    now, world, b.getX(), b.getY(), b.getZ(),
+                    id.canonicalKey(), player.getName(), kind, player.getClass().getName(),
+                    autoCause != null ? autoCause.key() : null,
+                    autoCause != null ? autoCause.displayName() : null,
+                    ForensicAction.FIRE_LAVA_PLACE, "minecraft:lava_bucket", 0, false, null
+            );
+            if (!kind.isAutomation()) {
+                int worldId = engine.dictionary().internWorld(world);
+                int actorId = engine.dictionary().internActor(kind, id.canonicalKey(), player.getName());
+                engine.taintTracker().taintBlock(worldId, b.getX(), b.getY(), b.getZ(), actorId, now);
             }
         }
     }
@@ -366,7 +460,8 @@ public final class SecurityEventListener implements Listener {
         String world = block.getWorld().getName();
         Entity primer = event.getPrimingEntity();
 
-        Player primerPlayer = (primer instanceof Player p) ? p : null;
+        // Attribute direct player priming AND Flame Arrow / Fireball projectile shooters!
+        Player primerPlayer = resolvePlayerOrShooter(null, primer);
         if (primerPlayer != null) {
             if (runtime.isQuarantined(primerPlayer)) {
                 event.setCancelled(true);
@@ -398,7 +493,7 @@ public final class SecurityEventListener implements Listener {
                     0, 0, id.canonicalKey(), primerPlayer.getName(), resolveActorKind(primerPlayer), causeDetail
             );
         } else if (primer != null) {
-            // TNT chain ignition or projectile/entity priming TNT
+            // TNT chain ignition or non-player entity priming TNT
             engine.recordTntPrime(
                     now, world, block.getX(), block.getY(), block.getZ(),
                     0, primer.getEntityId(),
@@ -442,11 +537,29 @@ public final class SecurityEventListener implements Listener {
         String actorKey = "entity:" + entity.getType().name().toLowerCase(Locale.ROOT);
         String actorName = "#" + entity.getType().name().toLowerCase(Locale.ROOT);
 
-        // If TNTPrimed has a direct player source, seed entity taint before recording
-        if (entity instanceof TNTPrimed tnt && tnt.getSource() instanceof Player p) {
-            PlayerIdentity pid = runtime.resolveIdentity(p.getUniqueId(), p.getName());
-            int pActorId = engine.dictionary().internActor(resolveActorKind(p), pid.canonicalKey(), p.getName());
-            engine.taintTracker().taintEntity(sourceEntityId, pActorId, 0, now);
+        // Seed entity taint if not already tracked via TNT chain:
+        // covers direct TNTPrimed.getSource(), Projectiles (Fireball/WitherSkull), and EndCrystal/TNT Minecart detonators.
+        if (engine.taintTracker().resolveEntityCause(sourceEntityId, now) == 0) {
+            Player directResponsible = null;
+            if (entity instanceof TNTPrimed tnt) {
+                directResponsible = resolvePlayerOrShooter(null, tnt.getSource());
+                if (directResponsible == null && tnt.getSource() != null) {
+                    int chained = engine.taintTracker().resolveEntityCause(tnt.getSource().getEntityId(), now);
+                    if (chained > 0) {
+                        engine.taintTracker().taintEntity(sourceEntityId, chained, 1, now);
+                    }
+                }
+            } else {
+                directResponsible = resolvePlayerOrShooter(null, entity);
+                if (directResponsible == null && entity.getLastDamageCause() instanceof EntityDamageByEntityEvent edbe) {
+                    directResponsible = resolvePlayerOrShooter(null, edbe.getDamager());
+                }
+            }
+            if (directResponsible != null) {
+                PlayerIdentity pid = runtime.resolveIdentity(directResponsible.getUniqueId(), directResponsible.getName());
+                int pActorId = engine.dictionary().internActor(resolveActorKind(directResponsible), pid.canonicalKey(), directResponsible.getName());
+                engine.taintTracker().taintEntity(sourceEntityId, pActorId, 0, now);
+            }
         }
 
         for (Block b : event.blockList()) {
@@ -572,13 +685,14 @@ public final class SecurityEventListener implements Listener {
                 long now = Instant.now().getEpochSecond();
                 int worldId = engine.dictionary().internWorld(world);
                 int fallbackActor = 0;
-                if (tnt.getSource() instanceof Player p) {
-                    PlayerIdentity pid = runtime.resolveIdentity(p.getUniqueId(), p.getName());
-                    fallbackActor = engine.dictionary().internActor(resolveActorKind(p), pid.canonicalKey(), p.getName());
+                Player sourcePlayer = resolvePlayerOrShooter(null, tnt.getSource());
+                if (sourcePlayer != null) {
+                    PlayerIdentity pid = runtime.resolveIdentity(sourcePlayer.getUniqueId(), sourcePlayer.getName());
+                    fallbackActor = engine.dictionary().internActor(resolveActorKind(sourcePlayer), pid.canonicalKey(), sourcePlayer.getName());
                 } else if (tnt.getSource() != null) {
                     fallbackActor = engine.taintTracker().resolveEntityCause(tnt.getSource().getEntityId(), now);
                 }
-                engine.taintTracker().propagateBlockToEntity(
+                engine.taintTracker().attachBlockTaintToSpawnedEntity(
                         worldId, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(),
                         tnt.getEntityId(), fallbackActor, now
                 );
@@ -812,7 +926,7 @@ public final class SecurityEventListener implements Listener {
         }
         engine.recordBlock(
                 now, world, piston.getX(), piston.getY(), piston.getZ(),
-                "system:piston", "#piston", ActorKind.SYSTEM, null,
+                ForensicDictionary.ACTOR_PISTON, ForensicDictionary.ACTOR_PISTON, ActorKind.SYSTEM, null,
                 null, null, ForensicAction.PISTON_CYCLE, piston.getType().getKey().toString(),
                 movedBlocks.size(), false, null
         );
@@ -837,7 +951,7 @@ public final class SecurityEventListener implements Listener {
         }
         engine.recordBlock(
                 now, world, dispenser.getX(), dispenser.getY(), dispenser.getZ(),
-                "system:dispenser", "#dispenser", ActorKind.SYSTEM, null,
+                ForensicDictionary.ACTOR_DISPENSER, ForensicDictionary.ACTOR_DISPENSER, ActorKind.SYSTEM, null,
                 null, null, ForensicAction.DISPENSER_TRIGGER, item.getType().getKey().toString(),
                 item.getAmount(), false, null
         );
@@ -891,6 +1005,14 @@ public final class SecurityEventListener implements Listener {
                     engine.recordPermissionChange(world, x, y, z, id.canonicalKey(), player.getName(), kind, parsed.normalizedCommandLine());
                 } else {
                     engine.recordAdminCommand(world, x, y, z, id.canonicalKey(), player.getName(), kind, parsed.normalizedCommandLine());
+                    Optional<BulkEditBounds> bulk = parseVanillaBulkEditCommand(parsed.normalizedCommandLine(), x, y, z);
+                    if (bulk.isPresent()) {
+                        BulkEditBounds b = bulk.get();
+                        engine.recordBulkEdit(
+                                world, b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ(),
+                                id.canonicalKey(), player.getName(), kind, b.subject(), b.volume(), parsed.normalizedCommandLine()
+                        );
+                    }
                 }
             }
         } else if (parsed.commandClass() == CommandSanitizer.CommandClass.NORMAL_MODERATION) {
@@ -943,6 +1065,9 @@ public final class SecurityEventListener implements Listener {
     }
 
     private ActorKind resolveActorKind(Player player) {
+        if (player.hasMetadata("NPC")) {
+            return ActorKind.FAKE_PLAYER;
+        }
         Optional<ActorKind> auto = CausalTaintTracker.isFakeOrAutomationActor(
                 player.getName(), player.getUniqueId().toString(), player.getClass().getName()
         );
@@ -950,6 +1075,140 @@ public final class SecurityEventListener implements Listener {
             return auto.get();
         }
         return runtime.isPrivileged(player) ? ActorKind.ADMIN : ActorKind.PLAYER;
+    }
+
+    private static Player resolvePlayerOrShooter(Player directPlayer, Entity entity) {
+        if (directPlayer != null) {
+            return directPlayer;
+        }
+        if (entity instanceof Player p) {
+            return p;
+        }
+        if (entity instanceof Projectile proj && proj.getShooter() instanceof Player shooter) {
+            return shooter;
+        }
+        return null;
+    }
+
+    private static ForensicDictionary.ActorEntry resolveAutomationCause(
+            ForensicEngine engine,
+            Player player,
+            ActorKind kind,
+            String world,
+            long nowEpochSec
+    ) {
+        if (!kind.isAutomation()) {
+            return null;
+        }
+        Location pLoc = player.getLocation();
+        if (pLoc.getWorld() == null || !world.equals(pLoc.getWorld().getName())) {
+            return null;
+        }
+        int worldId = engine.dictionary().internWorld(world);
+        int ownerId = engine.taintTracker().resolveBlockCause(
+                worldId, pLoc.getBlockX(), pLoc.getBlockY(), pLoc.getBlockZ(), nowEpochSec
+        );
+        return ownerId > 0 ? engine.dictionary().actor(ownerId) : null;
+    }
+
+    record BulkEditBounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, int volume, String subject) {}
+
+    /**
+     * Parses vanilla {@code /fill <x1> <y1> <z1> <x2> <y2> <z2> <block>} and
+     * {@code /clone <x1> <y1> <z1> <x2> <y2> <z2> <dx> <dy> <dz>} AABB coordinates
+     * (supporting absolute and {@code ~} relative integers) so remote bulk edits appear
+     * in spatial {@code /report here} queries at the edited site.
+     */
+    static Optional<BulkEditBounds> parseVanillaBulkEditCommand(
+            String normalizedCommandLine,
+            int originX,
+            int originY,
+            int originZ
+    ) {
+        if (normalizedCommandLine == null || normalizedCommandLine.isBlank()) {
+            return Optional.empty();
+        }
+        String[] parts = normalizedCommandLine.trim().split("\\s+");
+        if (parts.length < 8) {
+            return Optional.empty();
+        }
+        String cmd = parts[0];
+        if ("fill".equals(cmd)) {
+            Integer x1 = parseBlockCoord(parts[1], originX);
+            Integer y1 = parseBlockCoord(parts[2], originY);
+            Integer z1 = parseBlockCoord(parts[3], originZ);
+            Integer x2 = parseBlockCoord(parts[4], originX);
+            Integer y2 = parseBlockCoord(parts[5], originY);
+            Integer z2 = parseBlockCoord(parts[6], originZ);
+            if (x1 == null || y1 == null || z1 == null || x2 == null || y2 == null || z2 == null) {
+                return Optional.empty();
+            }
+            int loX = Math.min(x1, x2), hiX = Math.max(x1, x2);
+            int loY = Math.min(y1, y2), hiY = Math.max(y1, y2);
+            int loZ = Math.min(z1, z2), hiZ = Math.max(z1, z2);
+            int vol = clampedVolume(loX, loY, loZ, hiX, hiY, hiZ);
+            String rawBlock = parts[7];
+            int cut = rawBlock.length();
+            int bracket = rawBlock.indexOf('[');
+            int brace = rawBlock.indexOf('{');
+            if (bracket >= 0 && bracket < cut) cut = bracket;
+            if (brace >= 0 && brace < cut) cut = brace;
+            String subject = cut > 0 ? rawBlock.substring(0, cut).toLowerCase(Locale.ROOT) : "minecraft:air";
+            return Optional.of(new BulkEditBounds(loX, loY, loZ, hiX, hiY, hiZ, vol, subject));
+        }
+        if ("clone".equals(cmd) && parts.length >= 10) {
+            Integer x1 = parseBlockCoord(parts[1], originX);
+            Integer y1 = parseBlockCoord(parts[2], originY);
+            Integer z1 = parseBlockCoord(parts[3], originZ);
+            Integer x2 = parseBlockCoord(parts[4], originX);
+            Integer y2 = parseBlockCoord(parts[5], originY);
+            Integer z2 = parseBlockCoord(parts[6], originZ);
+            Integer dx = parseBlockCoord(parts[7], originX);
+            Integer dy = parseBlockCoord(parts[8], originY);
+            Integer dz = parseBlockCoord(parts[9], originZ);
+            if (x1 == null || y1 == null || z1 == null || x2 == null || y2 == null || z2 == null
+                    || dx == null || dy == null || dz == null) {
+                return Optional.empty();
+            }
+            int spanX = Math.abs(x2 - x1);
+            int spanY = Math.abs(y2 - y1);
+            int spanZ = Math.abs(z2 - z1);
+            int hiX = dx + spanX;
+            int hiY = dy + spanY;
+            int hiZ = dz + spanZ;
+            int vol = clampedVolume(dx, dy, dz, hiX, hiY, hiZ);
+            return Optional.of(new BulkEditBounds(dx, dy, dz, hiX, hiY, hiZ, vol, "minecraft:clone"));
+        }
+        return Optional.empty();
+    }
+
+    private static Integer parseBlockCoord(String token, int origin) {
+        if (token == null || token.isEmpty() || token.charAt(0) == '^') {
+            return null;
+        }
+        try {
+            if (token.charAt(0) == '~') {
+                if (token.length() == 1) {
+                    return origin;
+                }
+                return origin + (int) Math.floor(Double.parseDouble(token.substring(1)));
+            }
+            return (int) Math.floor(Double.parseDouble(token));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static int clampedVolume(int loX, int loY, int loZ, int hiX, int hiY, int hiZ) {
+        long dx = (long) hiX - (long) loX + 1L;
+        long dy = (long) hiY - (long) loY + 1L;
+        long dz = (long) hiZ - (long) loZ + 1L;
+        if (dx <= 0L || dy <= 0L || dz <= 0L) {
+            return 1;
+        }
+        long xy = dx > 10_000_000L / dy ? 10_000_000L : dx * dy;
+        long xyz = xy > 10_000_000L / dz ? 10_000_000L : xy * dz;
+        return (int) Math.max(1L, Math.min(10_000_000L, xyz));
     }
 
     private void notifyQuarantined(Player player) {

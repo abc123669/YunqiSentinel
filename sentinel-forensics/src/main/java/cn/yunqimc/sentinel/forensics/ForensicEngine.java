@@ -425,9 +425,11 @@ public final class ForensicEngine implements AutoCloseable {
         int worldId = dictionary.internWorld(world);
         ActorKind effectiveKind = resolveActorKind(actorName, actorKey, null, kind);
         int actorId = dictionary.internActor(effectiveKind, actorKey, actorName);
+        int causeId = effectiveKind.isAutomation()
+                ? taintTracker.resolveAutomationOwner(actorId, worldId, x, y, z, epochSec) : 0;
         int subjectId = dictionary.internSubject(entityType);
         return offerInternal(
-                epochSec, worldId, x, y, z, actorId, 0,
+                epochSec, worldId, x, y, z, actorId, causeId,
                 ForensicAction.NPC_MANNEQUIN_SPAWN, subjectId, 0, false, detail, null
         );
     }

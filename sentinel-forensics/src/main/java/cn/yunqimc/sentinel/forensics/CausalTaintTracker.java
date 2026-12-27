@@ -142,6 +142,37 @@ public final class CausalTaintTracker {
     }
 
     /**
+     * Transfers an existing block taint at (worldId, x, y, z) directly onto a newly spawned entity
+     * at that exact coordinate (e.g., Paper {@code TNTPrimeEvent -> EntitySpawnEvent(TNTPrimed)})
+     * WITHOUT double-incrementing {@code chainDepth}. Falls back to {@code fallbackActorId} at depth 0.
+     */
+    public synchronized int attachBlockTaintToSpawnedEntity(
+            int worldId,
+            int x,
+            int y,
+            int z,
+            int targetEntityId,
+            int fallbackActorId,
+            long epochSec
+    ) {
+        long packed = PosPacking.packPos(x, y, z);
+        TaintEntry blockEntry = resolveBlockEntry(worldId, packed, epochSec);
+        if (blockEntry != null) {
+            if (blockEntry.chainDepth() <= MAX_CHAIN_DEPTH && targetEntityId != 0) {
+                entityTaints.put(targetEntityId, new TaintEntry(blockEntry.rootActorId(), epochSec, blockEntry.chainDepth()));
+            }
+            return blockEntry.rootActorId();
+        }
+        if (fallbackActorId > 0) {
+            if (targetEntityId != 0) {
+                entityTaints.put(targetEntityId, new TaintEntry(fallbackActorId, epochSec, 0));
+            }
+            return fallbackActorId;
+        }
+        return 0;
+    }
+
+    /**
      * Propagates entity taint along a TNT chain ignition (sourceEntityId -> targetEntityId),
      * capped at {@link #MAX_CHAIN_DEPTH} (16 hops).
      */
@@ -214,12 +245,24 @@ public final class CausalTaintTracker {
 
     /**
      * Resolves the real owner for a FakePlayer or Contraption acting at (worldId, x, y, z).
-     * Prefers direct block anchor taint, falling back to registered automation actor ownership.
+     * Checks exact block anchor taint first, then adjacent cardinal anchors (distance 1-2 blocks,
+     * covering Create Deployers, Mechanical Drills, Pistons, and Dispensers operating on adjacent
+     * target blocks), falling back to registered automation actor ownership.
      */
     public synchronized int resolveAutomationOwner(int automationActorId, int worldId, int x, int y, int z, long nowEpochSec) {
         int blockCause = resolveBlockCause(worldId, x, y, z, nowEpochSec);
         if (blockCause > 0) {
             return blockCause;
+        }
+        // Create Deployers & Dispensers sit 1-2 blocks away from the target block they manipulate
+        for (int dist = 1; dist <= 2; dist++) {
+            int c;
+            if ((c = resolveBlockCause(worldId, x + dist, y, z, nowEpochSec)) > 0) return c;
+            if ((c = resolveBlockCause(worldId, x - dist, y, z, nowEpochSec)) > 0) return c;
+            if ((c = resolveBlockCause(worldId, x, y, z + dist, nowEpochSec)) > 0) return c;
+            if ((c = resolveBlockCause(worldId, x, y, z - dist, nowEpochSec)) > 0) return c;
+            if ((c = resolveBlockCause(worldId, x, y + dist, z, nowEpochSec)) > 0) return c;
+            if ((c = resolveBlockCause(worldId, x, y - dist, z, nowEpochSec)) > 0) return c;
         }
         TaintEntry owner = automationOwners.get(automationActorId);
         if (owner != null) {
@@ -342,7 +385,11 @@ public final class CausalTaintTracker {
                 || path.contains("gantry_carriage")
                 || path.contains("mechanical_drill")
                 || path.contains("mechanical_harvester")
-                || path.contains("mechanical_plough");
+                || path.contains("mechanical_plough")
+                || path.contains("mechanical_saw")
+                || path.contains("mechanical_piston")
+                || path.contains("rope_pulley")
+                || path.contains("schematicannon");
     }
 
     public static long nowEpochSec() {

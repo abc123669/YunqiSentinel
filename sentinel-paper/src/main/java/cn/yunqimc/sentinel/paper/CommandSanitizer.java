@@ -12,9 +12,11 @@ import java.util.Set;
  *       {@code /minecraft:op Steve -> op}, {@code /bukkit:pl -> pl},
  *       {@code /worldedit:/set tnt -> /set}, {@code //set tnt -> /set}.</li>
  *   <li>STRICT PRIVACY: private messages ({@code /msg}, {@code /tell}, {@code /w}, {@code /r},
- *       {@code /whisper}) and authentication commands ({@code /login}, {@code /l}, {@code /register},
- *       {@code /reg}, {@code /changepassword}) are ALWAYS classified as {@link CommandClass#PRIVATE_IGNORED}
- *       and MUST NEVER be logged or tracked!</li>
+ *       {@code /whisper}, {@code /pm}, {@code /dm}, {@code /emsg}, {@code /epm}, {@code /mail}),
+ *       party/guild/clan chat ({@code /party}, {@code /p}, {@code /guild}, {@code /g}, {@code /clan}),
+ *       and authentication/password commands ({@code /login}, {@code /l}, {@code /register},
+ *       {@code /reg}, {@code /changepassword}, {@code /cp}, {@code /authme}, {@code /email})
+ *       are ALWAYS classified as {@link CommandClass#PRIVATE_IGNORED} and MUST NEVER be logged or tracked!</li>
  *   <li>Cleanly distinguishes benign staff moderation ({@code /ban}, {@code /kick}, {@code /mute},
  *       {@code /tp}) from dangerous high-impact commands ({@code /op}, {@code /fill}, {@code /summon},
  *       {@code //set}, {@code /lp}, {@code /npc}).</li>
@@ -45,10 +47,20 @@ public final class CommandSanitizer {
     }
 
     private static final Set<String> PRIVATE_ROOTS = Set.of(
-            "msg", "tell", "w", "r", "reply", "whisper", "m", "pm", "dm",
-            "emsg", "etell", "ewhisper", "er", "ereply", "mail", "tmsg", "teammsg", "tm",
-            "login", "l", "register", "reg", "changepassword", "changepw", "cpw",
-            "passwd", "password", "auth", "authme", "2fa", "totp", "email", "unregister", "logout"
+            // Direct / private messages (vanilla, EssentialsX, CMI, proxy aliases)
+            "msg", "tell", "w", "r", "reply", "whisper", "m", "pm", "dm", "message",
+            "emsg", "etell", "ewhisper", "ew", "em", "epm", "edm", "er", "ereply", "emessage",
+            "mail", "tmsg", "teammsg", "tm",
+            // Private group / party / guild / clan / ally chats
+            "party", "p", "pc", "pchat",
+            "guild", "g", "gc", "gchat",
+            "clan", "allychat", "ac",
+            // Authentication, password, recovery & 2FA commands
+            "login", "l", "register", "reg", "unregister", "unreg", "logout",
+            "changepassword", "changepass", "changepw", "chpass", "cpw", "cp",
+            "resetpassword", "setpassword", "passwd", "password",
+            "auth", "authme", "2fa", "totp", "pin",
+            "email", "setemail", "addemail", "confirmemail", "recover", "recovery"
     );
 
     private static final Set<String> PERMISSION_ROOTS = Set.of(

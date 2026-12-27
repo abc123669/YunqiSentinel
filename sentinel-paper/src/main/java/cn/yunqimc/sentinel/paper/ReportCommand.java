@@ -67,6 +67,10 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
         }
 
         String sub = args[0].toLowerCase(Locale.ROOT);
+        if ("help".equals(sub) || "?".equals(sub)) {
+            sender.sendMessage(m.formatReportHelp());
+            return true;
+        }
         if ("here".equals(sub)) {
             handleReportHere(sender, args);
             return true;
@@ -83,8 +87,8 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
         // /report <player> <reason...>
         if (args.length < 2) {
             sender.sendMessage(m.warn(
-                    "用法: /report <玩家名> <详细原因...> 或 /report here [半径] [天数]",
-                    "Usage: /report <player> <reason...> or /report here [radius] [days]"
+                    "用法: /report (打开举报界面) | /report here [半径] [天数] | /report <玩家名> <详细原因...>",
+                    "Usage: /report (GUI) | /report here [radius] [days] | /report <player> <reason...>"
             ));
             return true;
         }
@@ -136,15 +140,15 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
                 if (!player.isOnline()) return;
                 if (suspects.isEmpty()) {
                     player.sendMessage(m.warn(
-                            "过去 <d> 天内周围 <r> 格没有找到嫌疑记录。",
-                            "No suspect activity found within <r> blocks over the past <d> days.",
+                            "过去 <d> 天内周围 <r> 格没有找到嫌疑记录。可走近受损区域并尝试 <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click> 扩大范围，或输入 <click:run_command:'/report'><gold><underlined>/report</underlined></gold></click> 打开举报中心。",
+                            "No suspect activity found within <r> blocks over the past <d> days. Try moving closer, running <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click>, or opening <click:run_command:'/report'><gold><underlined>/report</underlined></gold></click>.",
                             Messages.unparsed("d", days), Messages.unparsed("r", radius)
                     ));
                     return;
                 }
                 player.sendMessage(m.success(
-                        "找到 <n> 位附近嫌疑人 (15–30天无截图取证，点击 [一键举报] 自动附加签名证据):",
-                        "Found <n> nearby suspect(s) (click [Report] to attach Ed25519-signed evidence):",
+                        "找到 <n> 位附近嫌疑人（15–30天无截图取证，点击 [一键举报] 填入命令后按回车即可提交，自动附加签名证据）:",
+                        "Found <n> nearby suspect(s) (click [Report] to pre-fill the command and press Enter to submit with Ed25519-signed proof):",
                         Messages.unparsed("n", suspects.size())
                 ));
                 int idx = 1;
@@ -255,7 +259,7 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
                         "Appeal submitted! Appeal ID: <aqua><aid></aqua> (Report <rid>, status: <st>)",
                         Messages.unparsed("aid", a.appealId()),
                         Messages.unparsed("rid", a.reportId()),
-                        Messages.unparsed("st", a.status())
+                        Messages.unparsed("st", m.labelAppealStatus(a.status()))
                 ));
             }
             return List.of(m.error(
@@ -358,11 +362,33 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
         return List.of();
     }
 
-    private static IncidentCategory parseCategory(String raw) {
-        try {
-            return IncidentCategory.valueOf(raw.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ignored) {
+    static IncidentCategory parseCategory(String raw) {
+        if (raw == null || raw.isBlank()) {
             return IncidentCategory.OTHER;
+        }
+        String trimmed = raw.trim();
+        try {
+            return IncidentCategory.valueOf(trimmed.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            for (IncidentCategory cat : IncidentCategory.values()) {
+                if (cat.labelZh().equalsIgnoreCase(trimmed) || cat.labelEn().equalsIgnoreCase(trimmed)) {
+                    return cat;
+                }
+            }
+            return switch (trimmed.toLowerCase(Locale.ROOT)) {
+                case "grief", "destroy", "destruction", "破坏" -> IncidentCategory.GRIEF_MASS_DESTRUCTION;
+                case "tnt", "explode", "explosion", "炸服" -> IncidentCategory.TNT_ABUSE;
+                case "npc", "entity", "lag", "卡服" -> IncidentCategory.NPC_ENTITY_STORM;
+                case "admin", "op", "owner", "staff", "abuse", "滥权" -> IncidentCategory.ADMIN_POWER_ABUSE;
+                case "theft", "steal", "chest", "container", "偷盗", "偷窃" -> IncidentCategory.CONTAINER_THEFT;
+                case "evasion", "alt", "ban_evasion", "小号" -> IncidentCategory.BAN_EVASION;
+                case "exploit", "crash", "bug", "崩服" -> IncidentCategory.EXPLOIT_CRASH;
+                case "cheat", "pvp", "combat", "作弊" -> IncidentCategory.CHEAT_COMBAT;
+                case "xray", "矿透" -> IncidentCategory.CHEAT_XRAY;
+                case "raid", "harassment", "骚扰" -> IncidentCategory.HARASSMENT_RAID;
+                case "false", "false_report", "诬告" -> IncidentCategory.FALSE_REPORT_ABUSE;
+                default -> IncidentCategory.OTHER;
+            };
         }
     }
 

@@ -1,47 +1,140 @@
-# YunqiSentinel
+<div align="center">
 
-English | [简体中文](README.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-en-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-en-light.svg" />
+  <img alt="YunqiSentinel — Open-Source Minecraft Forensics, Dual-Stack IP Intelligence & Cryptographic Federation" src="docs/assets/hero-en-dark.svg" width="100%" />
+</picture>
 
-A lightweight Minecraft security, local forensics, offline dual-stack IP intelligence, and federated governance platform written in pure Java 21. Every core engine runs standalone in a single plugin JAR with zero external database dependencies, and optionally connects to a self-hosted Federation Hub with an embedded SQLite WAL store and React operations workbench.
+<br />
 
-- Runtime: Java 21+, Paper 1.21.x / Purpur / Folia, Velocity 3.4+
-- License: [MPL-2.0](LICENSE) (file-level copyleft; compatible with commercial servers and proprietary plugins)
+<p>
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.0.0" /></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&color=10B981&labelColor=1F2937" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-0D8A65?style=flat-square&labelColor=1F2937" alt="License MPL-2.0" /></a>
+  <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-10B981?style=flat-square&labelColor=1F2937" alt="Paper 1.21.1-1.21.11" />
+  <img src="https://img.shields.io/badge/Folia-Ready-0D8A65?style=flat-square&labelColor=1F2937" alt="Folia Ready" />
+  <img src="https://img.shields.io/badge/Velocity-3.4%2B-10B981?style=flat-square&labelColor=1F2937" alt="Velocity 3.4+" />
+  <img src="https://img.shields.io/badge/Java-21%2B-0D8A65?style=flat-square&labelColor=1F2937" alt="Java 21+" />
+</p>
 
-## Why YunqiSentinel exists
+<p>
+  <a href="README.md">简体中文</a> &nbsp;·&nbsp; <strong>English</strong>
+  &nbsp;&nbsp;|&nbsp;&nbsp;
+  <a href="#live-control-plane">Control Plane</a> ·
+  <a href="#feature-matrix">Features</a> ·
+  <a href="#30-second-quick-start">30s Quick Start</a> ·
+  <a href="#verified-benchmarks">Benchmarks</a> ·
+  <a href="#architecture--zero-trust-privacy">Architecture & Privacy</a> ·
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><strong>Download v1.0.0</strong></a>
+</p>
 
-Minecraft server networks run into five recurring failure modes when dealing with griefing and cross-server abuse:
+<p>
+  <sub>Born from a real incident where two rogue admins spammed TNT and NPCs and threatened to evade bans with alts and proxies —<br />
+  <strong>YunqiSentinel</strong> combines pure Java 21 cryptography, ultra-compact local forensics, and verifiable federation so both 5-player SMPs and 10,000-player alliances can trust it.</sub>
+</p>
 
-1. **Rogue admin and compromised OP abuse**: Privileged staff or hijacked OP accounts prime TNT waves, spawn NPC / Mannequin / ArmorStand storms to stall server TPS, or abuse world-editing commands and wipe logs afterward.
-2. **Ban evasion across accounts and servers**: Griefers rotate alternate accounts or jump to neighboring servers after a local ban.
-3. **False global bans**: Centralized blacklists often enforce network-wide bans based on screenshots or unverified single-server claims with no independent review or appeal path.
-4. **Shared-IP collateral damage**: Blind IP auto-bans lock out innocent players behind carrier-grade NAT (CGNAT), campus Wi-Fi, shared households, and Chinese game accelerators (such as NetEase UU and XunYou).
-5. **Server-owner abuse**: Dishonest operators can forge evidence, flood fake reports against rivals, or rewrite local history after the fact.
+</div>
 
-YunqiSentinel addresses each failure mode with explicit technical boundaries:
+---
 
-- **Equal auditing for privileged actors**: `anomaly-monitor.audit-privileged-actors` defaults to `true`, so OP, staff, and owner actions enter the same forensic chain as regular players. Reports targeting privileged accounts or affiliated clusters automatically escalate to `ESCALATED_STEWARD`, and reviewers from the issuing operator cluster are blocked from voting or resolving appeals (HTTP 403).
-- **Full local server autonomy**: The Federation Hub supplies signed evidence bundles, risk profiles, and an auditable ledger; it never force-bans players on member servers. Each server maps Wanted Levels `L0` through `L5` to its own local policy (`NONE`, `STAFF_ALERT`, `ELEVATED_MONITOR`, `SOFT_QUARANTINE`, `TEMP_BAN`, `DENY_JOIN`). Synced punishments from other servers appear as transparent advisories rather than automatic kicks.
-- **Per-cluster risk cap**: Federated risk collapses by operator cluster (`M_cap = 26`, `tau = 45`) instead of summing per server key. One server or any number of servers controlled by the same operator can push a player no higher than `L2_CAUTION` (`R_fed <= 43.9`). Reaching `L3` or above requires independent cross-cluster corroboration and peer verification.
-- **Zero blind IP auto-bans**: Ban-evasion correlation caps network similarity at `S_net <= 35` and dampens shared networks by account cardinality and ASN class (CGNAT, CN game accelerators, campus networks, residential ISPs). Automated IP bans are hard-disabled (`autoBanAllowed == false`); high correlation scores (`>= 70`) route to human review or temporary Soft Quarantine.
-- **Fail-closed privacy with local egress verification**: Outbound traffic defaults to `TIER_0_LOCAL_ONLY` (zero network egress). Raw IP addresses are never written to disk or sent to a Hub. Local evasion correlation and explicit Tier 3 telemetry use 30-day rotating HMAC-SHA256 tokens whose retired keys are zeroized in RAM. With `egress-audit-enabled: true`, every outbound HTTP request is recorded (with secrets redacted) in `egress-audit.jsonl`.
-- **Cryptographic tamper detection and circuit breakers**: All cryptographic checks use pure Java 21 JCA primitives: Ed25519 (RFC 8032), RFC 8785 JCS canonical JSON, a 4-stage `ReplayGuard`, and an append-only RFC 9162 Merkle audit log with Signed Tree Heads (STH) and consistency proofs. Tampered bundles immediately revoke the submitting node (`slashFactor = 0.0`). An appeal overturn rate above 20% across at least 10 adjudicated cases trips the Rogue-Owner Circuit Breaker and downgrades the server to `READONLY`.
-- **Safe-by-default experimental Emergency Brake**: `emergency-brake.enabled` starts as `false` so normal administrative commands are unaffected. Operators who want live cancellation of TNT/NPC storms and automatic Soft Quarantine can enable it explicitly in `config.yml` or via `/ys brake on`.
+## Live Control Plane
 
-## 1-minute quick start
+Zero separate frontend or external database required: the optional single-JAR self-hosted Federation Hub ships with an embedded React 19 security operations workbench and SQLite WAL storage — delivering live SSE incident streams, Ed25519 evidence verification, explainable player risk profiles, global dual-stack IP intelligence, and an RFC 9162 Merkle transparency ledger out of the box.
 
-### 1. Drop-in Paper 1.21.x / Purpur / Folia plugin
+<div align="center">
+  <img src="docs/assets/demo-webui.gif" alt="YunqiSentinel Self-Hosted Hub 6-View Live Demo" width="96%" />
+  <p><sub>Live capture of a real running YunqiSentinel Hub across all 6 operational views (1080×675): Overview · Ed25519 Evidence Inspector · Player Risk · Global IPv4/IPv6 Intel · Nodes & EigenTrust · RFC 9162 Merkle Audit Log</sub></p>
+</div>
 
-1. Download `YunqiSentinel-Paper-1.0.0.jar` from Releases (or build locally into `dist/` with `./gradlew packageRelease`) and place it in `plugins/`.
-2. Start the server on Java 21+. It starts in `TIER_0_LOCAL_ONLY` with local `.yqseg` forensics, offline dual-stack IPDB seed + cache, `/report` GUI, `/report here`, and `/ys` without needing MySQL, Redis, or external API keys.
-3. Run `/ys doctor` in-game or from console to verify the forensic engine, offline IP index, and node identity.
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-overview-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-overview-light.png" />
+    <img alt="YunqiSentinel Overview Workbench (Auto-adapts to GitHub Dark & Light Mode)" src="docs/assets/screenshots/webui-overview-dark.png" width="96%" />
+  </picture>
+  <p><sub>Operations Overview — automatically adapts to GitHub Dark/Light themes; displays live nodes, pending reviews, signed Merkle STH, 96,890 live IPDB ranges, and SSE alerts</sub></p>
+</div>
 
-### 2. Self-hosted Federation Hub (optional, embedded WebUI + SQLite WAL)
+<details>
+<summary><strong>Expand all 5 high-DPI control plane views (1440×900)</strong></summary>
 
-Run a self-hosted Hub when you want cross-server evidence verification, peer review, public player appeals, and live monitoring. On first run, the Hub generates an AES-256-GCM encrypted Ed25519 keypair, initializes SQLite WAL storage, and writes one-time bootstrap tokens to `bootstrap-credentials.txt`.
+<br />
 
-**Option A: Direct single JAR (`--init` then run)**
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/webui-evidence-dark.png" alt="Ed25519 Evidence Bundle Inspector Dialog" width="100%" />
+      <p align="center"><sub><strong>Ed25519 Evidence Inspector</strong> — Verifies artifact SHA-256 digests, RFC 9162 Merkle roots, signatures, and explicit redacted field lists</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/webui-risk-dark.png" alt="Player Trust T and Dynamic Risk R Profile" width="100%" />
+      <p align="center"><sub><strong>Trust T / Dynamic Risk R Profile</strong> — Human-readable scoring explanations, cross-cluster <code>L3_WATCHLIST</code> gating, and non-coercive punishment sync</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/webui-ipdb-dark.png" alt="Global IPv4/IPv6 Intelligence and Shared-Network Dampening" width="100%" />
+      <p align="center"><sub><strong>Global Dual-Stack IPDB</strong> — 96,890 live open-feed ranges with built-in Alibaba Cloud (<code>0.12×</code>), NetEase UU, XunYou &amp; CGNAT protection</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/screenshots/webui-nodes-dark.png" alt="Operator Cluster Isolation and EigenTrust Credibility" width="100%" />
+      <p align="center"><sub><strong>Operator Clusters &amp; EigenTrust</strong> — 3 independent clusters, credibility bars, appeal survival rate, and one-click enrollment tokens</sub></p>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+  <img src="docs/assets/screenshots/webui-audit-dark.png" alt="RFC 9162 Merkle Transparency Audit Log and STH Verification" width="96%" />
+  <p><sub><strong>RFC 9162 Merkle Transparency Audit Log</strong> — Append-only hash chain, Ed25519 Signed Tree Heads (STH), consistency proofs, and zero plaintext PII</sub></p>
+</div>
+
+</details>
+
+---
+
+## Feature Matrix
+
+| Pillar | Engineering Reality & Hard Safety Guarantees |
+| :--- | :--- |
+| **Lossless `.yqseg` Local Forensics**<br />Columnar Zstd-3 | **100% lossless single-block precision** for all containers (`chest`, `barrel`, `shulker_box`, `hopper`, `furnace`, `create:item_vault`, etc.), high-value blocks (`beacon`, `spawner`, `dragon_egg`, `diamond_ore/block`, `netherite*`, `ancient_debris`, placed/broken `tnt`, signs with full UTF-8 text), critical actions (`TNT_PRIME`, `EXPLOSION`, `ADMIN_COMMAND`, `PERMISSION_CHANGE`, `FIRE_LAVA_PLACE`, `EMERGENCY_BRAKE`, `BULK_EDIT` incl. vanilla `/fill`/`/clone` destination AABBs), cross-claim interactions, normal human building/griefing (`<=31` blocks/5s/SuperChunk), and the first `10` NPC/ArmorStand/Mannequin spawns/10s/chunk. High-frequency automation (Create Deployer/FakePlayer/Contraption with 1–2 block neighbor owner resolution, piston clocks, entity storms) uses **Lossless-Attribution Burst Folding**. `500,000` mixed events fit in **`274–279 KiB`** (`~0.56–0.57 B/logical event`) with `0` drops. |
+| **Zero-API Dual-Stack IPv4/IPv6 Intel**<br />`sentinel-ipdb` | Ships **12 default-enabled live open feeds** (Spamhaus DROP v4/v6 & ASN-DROP, FireHOL L1 with RFC1918/CGNAT auto-stripped, IPsum L3, Tor Exits, X4BNet VPN & Datacenter v4/v6, Cloudflare v4/v6) totaling **`96,890`** live verified ranges (`86,932` IPv4 + `9,353` IPv6 + `605` ASN/DROP), plus opt-in `iptoasn_combined` (**`584,848`** live routed ASN ranges) and AWS/GCP/Fastly — **zero paid API keys**. Built-in protection for Chinese game accelerators & high-NAT carriers: NetEase UU (`AS45062`/`AS137263`/`AS131659`), XunYou (`AS146834`), CN Cloud Relays (Alibaba/Tencent/Huawei/Volcano/Zenlayer), and CN Telecom/Unicom/Mobile CGNAT (`0.10×–0.25×` dampening), with IPv4-mapped IPv6 canonicalization and `/64` aggregation. Boots in **`8 ms`**; **`1.39 µs`** avg lookup. |
+| **Anti-Weaponization Risk Governance**<br />`sentinel-risk` | Decouples Trust `T ∈ [0,100]` from Dynamic Risk `R ∈ [0,100]` with severity half-life decay (30d/90d/180d/365d) and 14-day clean-window recovery. Enforces a hard **Per-Cluster Cap (`M_cap = 26`)**: a single rogue operator — no matter how many servers they attach — can **never** push a player past `L2_CAUTION`, and foreign servers never force global auto-bans on your server. |
+| **Ban Evasion · Zero Blind IP Bans**<br />`BanEvasionCorrelator` | Bounded three-factor scoring: Network `S_net <= 35` (cardinality- & ASN-dampened) + Temporal/Client `<= 45` + Behavioral `<= 35`. Hard **`autoBanAllowed == false`**; innocent siblings or roommates on shared Wi-Fi strictly receive **`0.0`** evasion risk whenever no correlated account is sanctioned. |
+| **Privileged Audit & Circuit Breakers**<br />`Credibility & Brake` | `audit-privileged-actors: true` by default — OP and admin actions enter the same forensic chain. Reports against privileged or affiliated targets escalate to `ESCALATED_STEWARD`, and same-cluster reviewers are server-blocked (`HTTP 403` recusal). Public **Appeal Tokens** allow players to overturn wrongful verdicts (`OVERTURN` resets to `L0_CLEAN`). A `>20%` overturn rate over `>=10` cases or crypto tampering trips the **Rogue-Owner Circuit Breaker** (immediate slash & revocation). The **Experimental Emergency Brake is strictly OFF by default (`enabled: false`)**; when opted in, it cancels severe TNT/NPC/Mannequin lag storms and soft-quarantines offenders (including abusing admins). |
+| **Pure Java 21 Crypto & Verifiable Privacy**<br />`sentinel-crypto` | Pure Java 21 JCA (`Ed25519` + RFC 8785 JCS + 4-stage per-key-quota `ReplayGuard` + `AES-256-GCM` encrypted key storage + RFC 9162 Merkle Audit Log with STH consistency proofs). **Zero private chat capture** (37+ private/party/guild/auth commands filtered + `/ys join` & `/report appeal` token redaction), **zero plugin/JAR/config/`server.properties` scanning**, 30-day rotating `HMAC-SHA256` IP pseudonymization with RAM key zeroization, `ConsentTier 0–3` defaulting to **`TIER_0_LOCAL_ONLY`**, and local `egress-audit.jsonl`. |
+
+---
+
+## Two-Track Incident Workflows
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-light.svg" />
+    <img alt="YunqiSentinel Two-Track Workflows: 15-Day Screenshot-Free Player Investigation and Insider Admin Abuse Defense" src="docs/assets/workflow-dark.svg" width="100%" />
+  </picture>
+</div>
+
+- **Track A · 15-Day Screenshot-Free Player Self-Investigation**: A player discovers a griefed base or looted chests two weeks later with zero screenshots. Running `/report here` scans local `.yqseg` segments in **`9–16 ms`**, identifies nearby suspects, and submits an `Ed25519`-signed evidence bundle via a native chest GUI — zero client mods required.
+- **Track B · Insider Admin TNT & Mannequin Storm Defense**: If a compromised or rogue OP primes TNT waves, abuses `/fill`, or spawns `Mannequin`/ArmorStand storms, silent auditing captures tamper-evident proof (filtering out benign moderation), escalates to independent `Steward` review with mandatory `HTTP 403` same-cluster recusal, and — if the owner explicitly enables the Experimental Emergency Brake — halts active lag storms with Soft Quarantine.
+
+---
+
+## 30-Second Quick Start
+
+### 1. Drop-In Paper 1.21.x / Purpur / Folia Plugin (Zero External Dependencies)
+
+1. Download `YunqiSentinel-Paper-1.0.0.jar` from [**GitHub Releases**](https://github.com/abc123669/YunqiSentinel/releases/latest) and drop it into `plugins/`.
+2. Start the server on **Java 21+**. It boots in **`TIER_0_LOCAL_ONLY`** standalone mode — zero MySQL, Redis, or external API keys required — with `.yqseg` forensics, offline dual-stack IPDB, `/report`, and `/ys` ready immediately.
+3. Run `/ys doctor` in-game or from console to verify the forensic store, IPDB ranges, MSPT, and Ed25519 node identity.
+
+### 2. Optional: 1-Command Self-Hosted Federation Hub (Embedded WebUI + SQLite WAL)
+
+Deploy a self-hosted Hub when you want cross-server evidence verification, peer review, and public player appeals (first boot generates encrypted `Ed25519` keys and `bootstrap-credentials.txt`):
 
 ```bash
+# Option A: Single JAR init & launch (64–256 MB RAM)
 java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
   --init --data-dir ./hub-data --port 18080 --public-url https://hub.example.com
 
@@ -49,140 +142,227 @@ java -Xms64m -Xmx256m -jar YunqiSentinel-Hub-1.0.0.jar \
   --data-dir ./hub-data --port 18080
 ```
 
-**Option B: One-command bootstrap scripts (Linux / macOS / Windows)**
-
 ```bash
-# Linux / macOS (pass --install-systemd to install a systemd unit)
+# Option B: Linux / macOS bootstrap script (add --install-systemd for a systemd unit)
 ./scripts/install-hub.sh --port 18080 --public-url https://hub.example.com
 ```
 
 ```powershell
-# Windows PowerShell
+# Option C: Windows PowerShell bootstrap script
 .\scripts\install-hub.ps1 -Port 18080 -PublicUrl "https://hub.example.com"
 ```
 
-**Option C: Docker Compose (SQLite WAL by default; optional PostgreSQL 17)**
-
 ```bash
+# Option D: Docker Compose (SQLite WAL by default; pass --profile postgres for PostgreSQL 17)
 docker compose -f docker/docker-compose.yml up -d
 docker compose -f docker/docker-compose.yml exec sentinel-hub cat /data/bootstrap-credentials.txt
-
-# Optional PostgreSQL 17 profile for 10,000+ player federations (set YS_DB_URL/USER/PASSWORD in .env):
-# docker compose -f docker/docker-compose.yml --profile postgres up -d
 ```
 
-Open `http://localhost:18080/` and sign in with the Owner or Reviewer Bearer token from `bootstrap-credentials.txt`.
+### 3. 1-Line Server Enrollment & Optional Velocity Edge Proxy
 
-### 3. One-line server onboarding (`/ys join`)
-
-Copy the single-use join command printed in `bootstrap-credentials.txt` (or minted in WebUI -> Nodes) and run it on your Paper server:
+Copy the single-use enrollment command from `bootstrap-credentials.txt` (or WebUI -> **Nodes**) and run it on your Paper server:
 
 ```text
 /ys join https://hub.example.com ys_join_<single_use_token>
 ```
 
-The plugin registers its Ed25519 public key with Proof-of-Possession, pins the Hub public key and initial Merkle STH, switches consent to `TIER_2_VERIFIED_EVIDENCE`, and saves `config.yml`.
+> **Velocity 3.4+ Proxy Edge (Optional)**: Drop the lightweight `385 KB` `YunqiSentinel-Velocity-1.0.0.jar` into Velocity's `plugins/` folder for pre-login dual-stack IP & risk screening (`/ysproxy doctor`, `/ysproxy join <hubUrl> <token>`). On backend Paper servers behind verified online-mode proxy forwarding, set `federation.proxy-online-mode: true` in Paper's `config.yml`.
 
-### 4. Velocity 3.4+ proxy edge plugin (optional)
+### Essential Command Cards
 
-1. Drop `YunqiSentinel-Velocity-1.0.0.jar` into Velocity's `plugins/` folder and start the proxy. First launch writes `plugins/yunqisentinel/velocity-config.json` in standalone local-only mode.
-2. Check edge status with `/ysproxy status`, `/ysproxy doctor`, or `/ysproxy ip <addr|refresh>`, and optionally connect to a Hub with `/ysproxy join <hubUrl> <enrollmentToken>`.
-3. On backend Paper servers behind a Velocity proxy using verified online-mode forwarding, set `federation.proxy-online-mode: true` in Paper's `config.yml`.
+<table>
+  <tr>
+    <th width="50%" align="left">Player Entry: <code>/report</code> (alias <code>/ysreport</code>)</th>
+    <th width="50%" align="left">Staff Entry: <code>/ys</code> (alias <code>/sentinel</code>)</th>
+  </tr>
+  <tr>
+    <td valign="top">
+      • <code>/report</code> — Open native inventory report GUI (no client mod)<br />
+      • <code>/report here [radius] [days]</code> — 15–30d screenshot-free local suspect scan + one-click signed report<br />
+      • <code>/report &lt;player&gt; &lt;reason&gt;</code> — Direct report with auto-attached signed forensic evidence<br />
+      • <code>/report appeal &lt;id&gt; &lt;token&gt; &lt;statement&gt;</code> — Public self-service appeal
+    </td>
+    <td valign="top">
+      • <code>/ys</code> / <code>/ys doctor</code> — Admin Control Center GUI &amp; full diagnostics<br />
+      • <code>/ys inspect [radius] [days] [actor]</code> — Spatial forensic lookup<br />
+      • <code>/ys risk &lt;player&gt;</code> / <code>/ys ip &lt;addr|refresh&gt;</code> — Risk &amp; dual-stack IP check<br />
+      • <code>/ys join</code> / <code>/ys quarantine</code> / <code>/ys brake [on|off]</code> — Enroll, Soft Quarantine &amp; Brake toggle
+    </td>
+  </tr>
+</table>
 
-## Command reference
+<details>
+<summary><strong>Expand full command & permission reference (Paper / Folia / Velocity)</strong></summary>
 
-Players only need `/report` (alias `/ysreport`). Staff and owners only need `/ys` (aliases `/yunqisentinel`, `/sentinel`).
+<br />
 
-### Player commands
-
-| Command | Permission | Description |
+| Command | Minimum Permission | Description |
 | :--- | :--- | :--- |
-| `/report` | `yunqisentinel.report` | Open the native inventory report GUI (no client mod or resource pack required) |
-| `/report here [radius] [days]` | `yunqisentinel.report` | Investigate nearby block, container, explosion, and entity history over the past 15 to 30 days without screenshots, with one-click signed reporting |
-| `/report <player> <reason...>` | `yunqisentinel.report` | Submit a direct player report with auto-attached Ed25519-signed local forensic evidence |
-| `/report submit <player> <category> <reason...>` | `yunqisentinel.report` | Submit a report with an explicit incident category |
-| `/report appeal <reportId> <appealToken> <statement...>` | `yunqisentinel.appeal` | File a public player appeal with the report ID and appeal token (no admin account needed) |
+| `/report submit <player> <category> <reason...>` | `yunqisentinel.report` | Submit a categorized report with a signed evidence bundle |
+| `/ys wizard [tier <TIER_0..3> \| lang <zh_CN\|en_US>]` | `staff` / `owner` | View setup checklist, switch consent tier, or toggle language |
+| `/ys join <hubUrl> <token> [clusterId]` | `yunqisentinel.owner` | Enroll Ed25519 identity with Proof-of-Possession and pin Hub STH |
+| `/ys inspect <world> <x> <y> <z> [radius] [days] [actor]` | `yunqisentinel.staff` | Query spatial `.yqseg` forensic history from console or in-game |
+| `/ys report <player> <category> <reason...>` | `yunqisentinel.admin` | Submit a categorized staff report with signed evidence |
+| `/ys punish <player> <action> <reason...>` | `yunqisentinel.admin` | Publish signed punishment (`DENY_JOIN`, `TEMP_BAN`, `SOFT_QUARANTINE`, `STAFF_ALERT`) |
+| `/ys revoke <eventId> <reason...>` | `yunqisentinel.admin` | Revoke a punishment locally and propagate revocation to Hub |
+| `/ys quarantine <player> [off]` | `yunqisentinel.admin` | Toggle read-only Soft Quarantine (blocks grief, containers, dangerous commands) |
+| `/ys brake [on\|off]` | `staff` / `owner` | Inspect or toggle the experimental Emergency Brake (default OFF) |
+| `/ys purge [days]` | `yunqisentinel.owner` | Run O(1) retention deletion of expired `.yqseg` segments |
+| `/ys simulate <tnt\|npc> <actor> [count] [privileged]` | `yunqisentinel.admin` | Safe synthetic anomaly drill (zero world edits) verifying alerts & reporting |
+| `/ys update` / `/ys reload` | `staff` / `admin` | Non-blocking GitHub Release check / hot-reload `config.yml` |
+| `/ysproxy status \| doctor \| ip \| join \| reload` | `yunqisentinel.admin` | Velocity 3.4+ proxy edge diagnostics, IP lookup, and Hub enrollment (alias `/ysv`) |
 
-### Admin and owner commands (Paper / Folia)
+</details>
 
-| Command | Minimum permission | Description |
+---
+
+## Verified Benchmarks
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmark-light.svg" />
+    <img alt="YunqiSentinel Measured Storage and Latency Benchmarks" src="docs/assets/benchmark-dark.svg" width="100%" />
+  </picture>
+</div>
+
+All numbers are measured directly from repository benchmarks and live Paper `1.21.11-133` + self-hosted Hub end-to-end tests:
+
+| Benchmark Dimension | Verified Result | Workload & Engineering Notes |
 | :--- | :--- | :--- |
-| `/ys` | `yunqisentinel.staff` | Open the in-game Admin Control Center GUI; prints a concise runtime summary on console |
-| `/ys wizard [tier <TIER_0..3> \| lang <zh_CN\|en_US>]` | `staff` / `admin` / `owner` | View the setup checklist, switch consent tier, or toggle language |
-| `/ys join <hubUrl> <enrollmentToken> [clusterId]` | `yunqisentinel.owner` | Enroll this server's Ed25519 key with a Federation Hub |
-| `/ys doctor` | `yunqisentinel.staff` | Run full diagnostics: platform, MSPT, `.yqseg` footprint, offline IPDB counts, Hub health, pinned STH, and brake/quarantine state |
-| `/ys inspect [radius] [days] [actor]` | `yunqisentinel.staff` | Query nearby forensic records; console syntax: `/ys inspect <world> <x> <y> <z> [radius] [days] [actor]` |
-| `/ys risk <player\|UUID>` | `yunqisentinel.staff` | Evaluate hybrid local + federated Trust `T`, Dynamic Risk `R`, Wanted Level, and foreign punishment advisories |
-| `/ys ip <address\|refresh>` | `staff` / `admin` | Run an offline dual-stack IPv4/IPv6 lookup or trigger async open-feed refresh |
-| `/ys report <player> <category> <reason...>` | `yunqisentinel.admin` | File a categorized staff report with a signed evidence bundle |
-| `/ys punish <player> <action> <reason...>` | `yunqisentinel.admin` | Publish a signed punishment event (`DENY_JOIN`, `TEMP_BAN`, `SOFT_QUARANTINE`, `STAFF_ALERT`) |
-| `/ys revoke <eventId> <reason...>` | `yunqisentinel.admin` | Revoke a punishment locally and propagate the revocation to the Hub |
-| `/ys quarantine <player> [off]` | `yunqisentinel.admin` | Apply or release Soft Quarantine (read-only mode blocking grief, containers, and dangerous commands) |
-| `/ys brake [on\|off]` | `staff` / `owner` | Inspect or toggle the experimental Emergency Brake |
-| `/ys purge [days]` | `yunqisentinel.owner` | Run O(1) retention cleanup of expired `.yqseg` segments |
-| `/ys simulate <tnt\|npc> <actorName> [count] [privileged\|admin]` | `yunqisentinel.admin` | Run a safe synthetic anomaly drill (zero real world blocks modified) to verify alerts, brake logic, and Hub reporting |
-| `/ys update` | `yunqisentinel.staff` | Run a non-blocking GitHub Release version check |
-| `/ys reload` | `yunqisentinel.admin` | Reload `config.yml` and rebuild the federation client |
+| **`.yqseg` Mixed Forensic Footprint** | **`274–279 KiB`** (`~0.56–0.57 B/logical event`) | `500,000` mixed block/container/explosion/burst events (`~1.35 B/physical record`, `0` dropped) |
+| **30-Day Spatial Forensic Query** | **`9–16 ms`** (`findNearbySuspects` `12.8 ms`) | `64×64` SuperChunk `1024-bit` actor Bloom filters + lightweight SQLite segment catalog |
+| **O(1) Retention Purge** | **`1.2–8.8 ms`** | Atomic `Files.delete()` segment unlink — zero SQLite `VACUUM` stalls |
+| **Offline Dual-Stack IPv4/IPv6 Lookup** | **`1.39 µs` avg** (`8 ms` seed boot) | 100k lookup benchmark across `96,890` live open-feed ranges (plus opt-in `584,848` `iptoasn`) |
+| **Live Paper `1.21.11-133` Runtime** | **`0.2 ms` idle MSPT** | `65,536 × 32B` (`2.0 MiB`) lock-free Vyukov MPSC ring buffer; zero tick-thread disk I/O |
+| **Automated Verification Suite** | **`220+` tests passing** (`0` failures) | Covers all 9 Java modules + live Paper `1.21.11` / Hub / WebUI end-to-end workflows |
 
-### Velocity edge commands
+<details>
+<summary><strong>Transparency Note: What stays 100% lossless vs. what gets burst-folded?</strong></summary>
 
-| Command | Permission | Description |
+<br />
+
+- **100% Lossless Single-Block Precision (Never Folded)**: Every container interaction (`chest`, `barrel`, `shulker_box`, `hopper`, `furnace`, `create:item_vault`, etc.), high-value blocks (`beacon`, `spawner`, `dragon_egg`, `diamond_ore/block`, `netherite*`, `ancient_debris`, placed/broken `tnt`, signs with full UTF-8 text), critical actions (`TNT_PRIME`, `EXPLOSION`, `ADMIN_COMMAND`, `PERMISSION_CHANGE`, `FIRE_LAVA_PLACE`, `EMERGENCY_BRAKE`, `BULK_EDIT` incl. vanilla `/fill`/`/clone` destination AABBs), cross-claim interactions, normal human building/griefing up to `31` blocks / 5s / SuperChunk, and the first `10` NPC/ArmorStand/`Mannequin` spawns / 10s / chunk.
+- **Lossless-Attribution Burst Folding (High-Frequency Automation Only)**: Applies strictly to bursts exceeding those thresholds (Create Deployer/FakePlayer/Contraption activity, piston clocks, entity storms `>10`/10s/chunk). Folded summaries still retain the actor, resolved real owner `causeName` (via 1–2 block neighbor ownership lookup), 3D AABB, exact event count, time span, and top-3 material mix.
+
+</details>
+
+---
+
+## Architecture & Zero-Trust Privacy
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
+    <img alt="YunqiSentinel Three-Column System Architecture and Zero-Trust Federation Topology" src="docs/assets/architecture-dark.svg" width="100%" />
+  </picture>
+</div>
+
+### Fail-Closed Consent Tiers (`ConsentTier 0–3`)
+
+Every outbound call passes a strict pre-flight gate defaulting to **Tier 0**. Offline / cracked accounts (`OFFLINE_LOCAL`) are structurally isolated and never leave your local server.
+
+| Tier | Enum Constant | Outbound Data & Use Case |
 | :--- | :--- | :--- |
-| `/ysproxy status` (alias `/ysv`) | `yunqisentinel.admin` | Show proxy identity, consent tier, IPDB counts, and active edge policy |
-| `/ysproxy doctor` | `yunqisentinel.admin` | Run async proxy diagnostics across IPDB, Hub reachability, and STH status |
-| `/ysproxy ip <address\|refresh>` | `yunqisentinel.admin` | Look up dual-stack IP classification and edge verdict, or refresh open feeds |
-| `/ysproxy join <hubUrl> <enrollmentToken>` | `yunqisentinel.admin` | Enroll the Velocity proxy with a Federation Hub |
-| `/ysproxy reload` | `yunqisentinel.admin` | Reload `velocity-config.json` |
+| **Tier 0 (Default)** | `TIER_0_LOCAL_ONLY` | **Zero network egress** — Full local `.yqseg` forensics, offline IPDB, `/report`, and anomaly shield. |
+| **Tier 1** | `TIER_1_READ_ONLY` | **Read-only queries** — Fetch Mojang/Bedrock risk profiles, advisories, and Merkle STH consistency proofs; zero local uploads. |
+| **Tier 2** | `TIER_2_VERIFIED_EVIDENCE` | **Minimized signed bundles** — Submit Ed25519-signed, field-redacted evidence bundles, anomaly alerts, punishments, and appeals. |
+| **Tier 3 (Explicit Opt-In)** | `TIER_3_EVASION_TELEMETRY` | **Pseudonymized evasion signals** — Sends only 30-day rotating `HMAC-SHA256` tokens + coarse ASN categories; Hub rejects any raw IP literal with `HTTP 400`. |
 
-## Verified benchmarks and E2E telemetry
+### Hard Zero-Collection Pledge (Independently Auditable)
 
-Measured directly from repository benchmarks, test suites, and live Paper `1.21.11` + Hub + browser end-to-end runs:
+- **Zero Private Chat or Secret Capture**: Automatically filters `37+` private/party/guild/auth commands and redacts `/ys join` & `/report appeal` tokens.
+- **Zero Server IP / Plugin Scanning**: Never reads or transmits plugin lists, mod JARs, `server.properties`, database credentials, economy data, or hardware fingerprints (HWIDs).
+- **Zero Raw IPs on Disk or Wire**: Evasion correlation uses 30-day rotating `HMAC-SHA256` tokens with physical RAM key zeroization on retirement, paired with Hub-side 30-day hard TTL purge.
+- **Local Egress Ledger (`egress-audit.jsonl`)**: When enabled, logs every single outbound HTTP request (path, byte size, SHA-256, secret-scrubbed preview) locally so commercial operators can audit egress mechanically. See [PRIVACY.md](PRIVACY.md).
 
-| Metric | Measured result | Workload and notes |
+---
+
+## Honest Platform & Mod Compatibility Matrix
+
+| Platform / Ecosystem | Status | Verified Scope & Boundaries |
 | :--- | :--- | :--- |
-| Forensic storage footprint (`.yqseg`) | `0.562 B / logical event` (`274 KiB` total) | 500,000 mixed block/container/explosion/burst events with Zstd-3 columnar encoding and burst coalescing |
-| 30-day spatial forensic query | `9.0 ms` | 64×64 SuperChunk block-level actor Bloom filter + lightweight SQLite segment catalog |
-| O(1) retention purge | `1.18 ms` | Direct `Files.delete()` segment removal with zero database vacuuming |
-| Offline dual-stack IPv4/IPv6 lookup | `1.39 µs / lookup` | Lock-free immutable trie/interval index over 96,890 live global open-feed ranges |
-| Automated test suite | `220+` passing tests | Covers all 9 Java Gradle modules (crypto, forensics, ipdb, risk, client, hub, paper, velocity) |
-| Live Paper 1.21.11 + WebUI E2E | Verified | End-to-end check across `/ys join`, `/report`, `/ys punish`, `/ys simulate`, peer review, appeal overturn, and RFC 9162 STH consistency |
+| **Paper `1.21.1 – 1.21.11`** | **Shipped in v1.0.0 · Live-Verified** | Multi-server live-tested on `Paper 1.21.11-133` (`0.2 ms` idle MSPT) |
+| **Purpur `1.21.x`** | **Shipped in v1.0.0 · Native** | Runs the same standalone Paper JAR |
+| **Folia `1.21.x`** | **Shipped in v1.0.0 · Native** | `folia-supported: true`; region/entity/async schedulers + lock-free MPSC ring buffer |
+| **Velocity `3.4+`** | **Shipped in v1.0.0 · Edge JAR** | Dedicated `385 KB` `YunqiSentinel-Velocity-1.0.0.jar` for pre-login IP & risk checks |
+| **Paper `1.21.9 – 1.21.11` Native `MANNEQUIN`** | **Shipped in v1.0.0 · Live-Verified** | Full audit & entity-storm protection for native `MANNEQUIN` entities |
+| **Floodgate / Geyser (Bedrock)** | **Shipped in v1.0.0 · Native** | Recognizes standard Bedrock UUIDs (`msb == 0L`) under `BEDROCK_XUID` |
+| **Citizens NPC & LuckPerms** | **Shipped in v1.0.0 · Native** | Recognizes Citizens NPC metadata; integrates LuckPerms permissions & command audits |
+| **Vanilla `/fill` & `/clone` Bulk Edits** | **Shipped in v1.0.0 · Native** | Captures destination 3D AABBs as lossless `BULK_EDIT` forensic records |
+| **Create Mod (Hybrid Bukkit-Event Servers)** | **Shipped in v1.0.0** | Attributes Deployers, FakePlayers, and `create:item_vault` via 1–2 block neighbor resolution |
+| **Native Fabric / NeoForge / Forge Mods** | **Planned v1.1+ (SPI Ready)** | Core 6 pure-Java modules carry zero Bukkit dependencies; native adapters & NMS moving contraptions documented in [PLATFORM_ADAPTERS.md](docs/PLATFORM_ADAPTERS.md) |
+| **WorldEdit / FAWE Native `Extent` Hook** | **Planned v1.1+** | Planned bridge to capture async region edits directly |
 
-## Repository layout and building from source
+---
+
+## Documentation & Building from Source
+
+| Document | Overview |
+| :--- | :--- |
+| [Release Notes · RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md) | Bilingual 30-second download & setup guide tailored for everyday server owners |
+| [System Architecture · ARCHITECTURE.md](docs/ARCHITECTURE.md) | 9-module topology, `.yqseg` binary format, risk math, and RFC 9162 Merkle design |
+| [Federation Hub API · API.md](docs/API.md) | REST/SSE endpoints, `X-YS-*` Ed25519 headers, RBAC, and public appeal endpoints |
+| [Platform Adapters SPI · PLATFORM_ADAPTERS.md](docs/PLATFORM_ADAPTERS.md) | `PlatformAdapter` SPI contract and Fabric / NeoForge integration blueprint |
+| [Security & Threat Model · SECURITY.md](SECURITY.md) | Domain-separated primitives, 4-stage `ReplayGuard`, anti-equivocation, and disclosure policy |
+| [Privacy Commitment · PRIVACY.md](PRIVACY.md) | `ConsentTier`, zero-collection guarantees, `egress-audit.jsonl`, and GDPR/PIPL alignment |
+| [Changelog · CHANGELOG.md](CHANGELOG.md) | Release history and archived benchmark telemetry |
+| [Contributing · CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, coding conventions, PR checklist ([CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md)) |
+
+<details>
+<summary><strong>Build from source (JDK 21 / Node.js 24+ &amp; pnpm 10+) &amp; module layout</strong></summary>
 
 ```text
 YunqiSentinel/
-├── sentinel-api/        # Pure Java 21 DTO records, enums, PlatformAdapter SPI
-├── sentinel-crypto/     # Ed25519, RFC 8785 JCS, ReplayGuard, RFC 9162 Merkle log, IpPseudonymizer
-├── sentinel-ipdb/       # Lock-free dual-stack IPv4/IPv6 CIDR + ASN index, open feeds, CN accelerator registry
-├── sentinel-forensics/  # 32B lock-free ring buffer, CausalTaintTracker, BurstCoalescer, .yqseg Zstd-3 codec
-├── sentinel-risk/       # Decoupled Trust/Risk scoring, BanEvasionCorrelator, EigenTrust, AdminAbuseDetector
-├── sentinel-client/     # Java 21 HttpClient, ConsentTier gate, EgressTransparencyLogger, OfflineSpoolQueue
-├── sentinel-hub/        # Javalin 6.7 REST + SSE Hub, SQLite WAL / PostgreSQL HikariCP, embedded WebUI
-├── sentinel-paper/      # Paper 1.21.x / Purpur / Folia plugin and native inventory GUIs
-├── sentinel-velocity/   # Velocity 3.4+ pre-login edge proxy plugin
-├── webui/               # React 19 + TypeScript + Vite 6 security operations workbench
-├── docker/              # Multi-stage Dockerfile and docker-compose.yml
-└── scripts/             # One-command install-hub.sh (Linux/macOS) and install-hub.ps1 (Windows)
+├── sentinel-api/        # Pure Java 21 DTOs, enums, PlatformAdapter SPI (zero platform deps)
+├── sentinel-crypto/     # Ed25519, RFC 8785 JCS, ReplayGuard, RFC 9162 Merkle, IpPseudonymizer
+├── sentinel-ipdb/       # Lock-free dual-stack IPv4/IPv6 CIDR + ASN index & 12+ open feeds
+├── sentinel-forensics/  # 32B lock-free ring buffer, CausalTaintTracker, .yqseg Zstd-3 codec
+├── sentinel-risk/       # Decoupled T/R scoring, BanEvasionCorrelator, EigenTrust, AbuseDetector
+├── sentinel-client/     # Java 21 HttpClient, ConsentTier gate, EgressLogger, OfflineSpoolQueue
+├── sentinel-hub/        # Javalin 6.7 REST + SSE Hub, SQLite WAL / PostgreSQL, embedded WebUI
+├── sentinel-paper/      # Paper 1.21.x / Purpur / Folia plugin & native inventory GUIs
+├── sentinel-velocity/   # Velocity 3.4+ pre-login edge proxy plugin (385 KB)
+├── webui/               # React 19 + TypeScript + Vite 6 operations workbench
+├── docker/              # Non-root multi-stage Dockerfile & docker-compose.yml
+└── scripts/             # install-hub.sh (Linux/macOS) & install-hub.ps1 (Windows)
 ```
 
-Building from source requires JDK 21 (and Node.js 24+ with pnpm 10+ when rebuilding `webui/`):
-
 ```bash
-# Run unit and integration tests across all 9 Java modules
+# Run all 220+ unit & integration tests across all 9 Java modules
 ./gradlew test
 
-# Package distributable single-JAR artifacts into dist/
+# Package standalone single-JAR artifacts into dist/ (embeds compiled WebUI)
 ./gradlew packageRelease
 ```
 
-Release artifacts are staged under `dist/`: `YunqiSentinel-Paper-1.0.0.jar`, `YunqiSentinel-Hub-1.0.0.jar`, and `YunqiSentinel-Velocity-1.0.0.jar`.
+</details>
 
-## Documentation
+---
 
-- [System Architecture](docs/ARCHITECTURE.md)
-- [Federation Hub API Reference](docs/API.md)
-- [Platform Adapters & Extension SPI](docs/PLATFORM_ADAPTERS.md)
-- [Security Policy & Threat Model](SECURITY.md)
-- [Privacy Commitment & Data Governance](PRIVACY.md)
-- [Contributing Guide](CONTRIBUTING.md)
-- [License (MPL-2.0)](LICENSE)
+## Roadmap & Honest v1.0 Scope
+
+- **v1.0.0 (Shipped)**: Standalone Paper / Purpur / Folia plugin, Velocity 3.4+ edge proxy, self-hosted single-JAR / Docker Federation Hub, embedded bilingual React 19 WebUI, lossless + burst-folded `.yqseg` forensics, 96,890-range offline dual-stack IPDB, insider-abuse defense, and RFC 9162 Merkle transparency ledger.
+- **v1.1+ (Planned)**: Native Fabric & NeoForge mod adapters (including NMS moving Create contraptions without Bukkit events), native WorldEdit / FAWE `Extent` hook, and cross-federation independent Witness STH co-signing.
+- **Explicitly Out of Scope for v1.0**: No AI-automated verdict engine, no full CoreProtect-style block rollback, no 3D replay playback, and no dedicated mobile app — keeping v1.0 lightweight, deterministic, and cryptographically verifiable.
+
+---
+
+<div align="center">
+
+<img src="docs/assets/logo.svg" alt="YunqiSentinel Logo" width="44" />
+
+<p>
+  <strong>Licensed under <a href="LICENSE">Mozilla Public License 2.0 (MPL-2.0)</a></strong><br />
+  <sub>File-level weak copyleft — deploy freely alongside commercial servers and proprietary plugins; share modifications made directly to YunqiSentinel source files.</sub>
+</p>
+
+<p>
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest">Latest Release</a> ·
+  <a href="https://github.com/abc123669/YunqiSentinel/issues/new/choose">Issues &amp; False-Positive Reports</a> ·
+  <a href="SECURITY.md">Report a Vulnerability</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
+
+</div>

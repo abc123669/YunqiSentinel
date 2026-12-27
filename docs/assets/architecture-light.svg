@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-label="YunqiSentinel System Architecture Diagram">
+  <title>YunqiSentinel System Architecture — Local Nodes, Zero-Trust Channel &amp; Self-Hosted Federation Hub</title>
+  <defs>
+    <pattern id="arch-grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#D8E0E7" stroke-width="0.6" stroke-opacity="0.52"/>
+    </pattern>
+    <marker id="arrow-em-light" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0D8A65"/>
+    </marker>
+    <marker id="arrow-sky-light" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0369A1"/>
+    </marker>
+    <clipPath id="arch-clip-light">
+      <rect x="1" y="1" width="1198" height="538" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#arch-clip-light)">
+    <rect width="1200" height="540" fill="#FFFFFF"/>
+    <rect width="1200" height="540" fill="url(#arch-grid-light)"/>
+
+    <!-- Header -->
+    <text x="32" y="38" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="20" font-weight="800" fill="#1F2328" letter-spacing="-0.4">System Architecture · 系统架构与零信任联邦通道</text>
+    <text x="32" y="60" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" fill="#57606A">Local-First Standalone JAR (Tier 0 Default)  ·  Optional Self-Hosted Cryptographic Federation Hub (Tier 1–3)</text>
+
+    <!-- Header Legend -->
+    <g transform="translate(814, 28)">
+      <rect width="354" height="28" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1"/>
+      <circle cx="18" cy="14" r="4" fill="#0D8A65"/>
+      <text x="28" y="18" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#57606A">Core / Local</text>
+      <circle cx="128" cy="14" r="4" fill="#0369A1"/>
+      <text x="138" y="18" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#57606A">Crypto / Merkle</text>
+      <circle cx="256" cy="14" r="4" fill="#B45309"/>
+      <text x="266" y="18" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#57606A">Risk / L0–L5</text>
+    </g>
+
+    <!-- =============================================================== -->
+    <!-- COLUMN 1: MINECRAFT NODES (x=32..412, w=380, y=80..496)         -->
+    <!-- =============================================================== -->
+    <rect x="32" y="80" width="380" height="416" rx="10" fill="#F6F8FA" stroke="#B6C0CA" stroke-width="1.2"/>
+    <rect x="32" y="80" width="380" height="34" rx="10" fill="#E7F6F0" stroke="none"/>
+    <rect x="32" y="102" width="380" height="12" fill="#E7F6F0" stroke="none"/>
+    <line x1="32" y1="114" x2="412" y2="114" stroke="#9AD7C2" stroke-width="1"/>
+    <text x="46" y="102" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12" font-weight="700" fill="#0A6A4D" letter-spacing="0.5">01 · MINECRAFT NODES</text>
+    <text x="398" y="102" text-anchor="end" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#0A6A4D">100% 本地自治</text>
+
+    <!-- 3 Platform Chips (142 + 6 + 88 + 6 + 110 = 352px) -->
+    <g transform="translate(46, 126)">
+      <rect width="142" height="46" rx="6" fill="#FFFFFF" stroke="#9AD7C2" stroke-width="1"/>
+      <text x="10" y="20" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.2" font-weight="700" fill="#1F2328">Paper / Purpur / Folia</text>
+      <text x="10" y="36" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.2" fill="#0D8A65">1.21.x · Single JAR</text>
+
+      <rect x="148" width="88" height="46" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <text x="156" y="20" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.2" font-weight="700" fill="#1F2328">Velocity 3.4+</text>
+      <text x="156" y="36" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.2" fill="#57606A">Edge Proxy</text>
+
+      <rect x="242" width="110" height="46" rx="6" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1" stroke-dasharray="3 2"/>
+      <text x="250" y="20" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.2" font-weight="700" fill="#1F2328">Fabric / NeoForge</text>
+      <text x="250" y="36" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.2" fill="#57606A">Platform SPI</text>
+    </g>
+
+    <text x="46" y="194" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" font-weight="700" fill="#6E7781" letter-spacing="0.6">4 EMBEDDED PURE-JAVA 21 ENGINES</text>
+
+    
+    <g transform="translate(46, 204)">
+      <rect width="352" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="11" width="3.5" height="40" rx="1.75" fill="#0D8A65"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#1F2328">32B Ring Buffer → .yqseg Zstd</text>
+      <text x="340" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="600" fill="#0D8A65">0.56 B/ev</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">无锁突发折叠 · 64×64 Bloom · 9ms 30天空间取证</text>
+    </g>
+    
+    <g transform="translate(46, 276)">
+      <rect width="352" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="11" width="3.5" height="40" rx="1.75" fill="#0D8A65"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#1F2328">Dual-Stack IPDB</text>
+      <text x="340" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="600" fill="#0D8A65">1.39 µs</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">无锁 IPv4/IPv6 CIDR + ASN 索引 · 零盲封共享 IP</text>
+    </g>
+    
+    <g transform="translate(46, 348)">
+      <rect width="352" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="11" width="3.5" height="40" rx="1.75" fill="#B45309"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#1F2328">Anomaly Shield &amp; Opt-in Brake</text>
+      <text x="340" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="600" fill="#B45309">OPT-IN</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">特权 OP 同等审计 · 实验性紧急熔断默认关闭</text>
+    </g>
+    
+    <g transform="translate(46, 420)">
+      <rect width="352" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="11" width="3.5" height="40" rx="1.75" fill="#0369A1"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#1F2328">Ed25519 + Egress Audit</text>
+      <text x="340" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="600" fill="#0369A1">SIGNED</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">本地密钥签名 · Tier 0 零外发 · egress-audit.jsonl</text>
+    </g>
+
+    <!-- =============================================================== -->
+    <!-- DIRECTIONAL ARROWS: LEFT <-> CENTER (x=412..460)                -->
+    <!-- =============================================================== -->
+    <line x1="414" y1="224" x2="456" y2="224" stroke="#0D8A65" stroke-width="2" marker-end="url(#arrow-em-light)"/>
+    <line x1="458" y1="364" x2="416" y2="364" stroke="#0369A1" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrow-sky-light)"/>
+
+    <!-- =============================================================== -->
+    <!-- COLUMN 2: ZERO-TRUST SIGNED CHANNEL (x=460..728, w=268)         -->
+    <!-- =============================================================== -->
+    <rect x="460" y="104" width="268" height="368" rx="10" fill="#F6F8FA" stroke="#A0D0EB" stroke-width="1.3"/>
+    <rect x="460" y="104" width="268" height="34" rx="10" fill="#EAF5FC"/>
+    <rect x="460" y="126" width="268" height="12" fill="#EAF5FC"/>
+    <line x1="460" y1="138" x2="728" y2="138" stroke="#A0D0EB" stroke-width="1"/>
+    <text x="594" y="126" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="700" fill="#075985" letter-spacing="0.4">02 · ZERO-TRUST CHANNEL</text>
+
+    
+    <g transform="translate(474, 152)">
+      <rect width="240" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <circle cx="15" cy="21" r="3.5" fill="#0369A1"/>
+      <text x="26" y="25" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="700" fill="#1F2328">Ed25519 + RFC 8785 JCS</text>
+      <text x="14" y="46" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" fill="#57606A">规范化签名 · 4-Stage Anti-Replay</text>
+    </g>
+    
+    <g transform="translate(474, 224)">
+      <rect width="240" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <circle cx="15" cy="21" r="3.5" fill="#0D8A65"/>
+      <text x="26" y="25" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="700" fill="#1F2328">Consent Tiers 0 – 3</text>
+      <text x="14" y="46" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" fill="#57606A">分级共享闸门 · 默认 Tier 0 离线</text>
+    </g>
+    
+    <g transform="translate(474, 296)">
+      <rect width="240" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <circle cx="15" cy="21" r="3.5" fill="#B45309"/>
+      <text x="26" y="25" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="700" fill="#1F2328">Offline Spool Queue</text>
+      <text x="14" y="46" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" fill="#57606A">断网本地落盘缓冲 · 恢复自动重放</text>
+    </g>
+    
+    <g transform="translate(474, 368)">
+      <rect width="240" height="62" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <circle cx="15" cy="21" r="3.5" fill="#C92A2A"/>
+      <text x="26" y="25" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="700" fill="#1F2328">No Raw IP / No Chat</text>
+      <text x="14" y="46" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" fill="#57606A">30天轮换 HMAC 假名 · 零私聊上传</text>
+    </g>
+
+    <!-- Flow legend pill inside bridge bottom -->
+    <rect x="474" y="440" width="240" height="22" rx="4" fill="#F3F6F8" stroke="#D0D7DE" stroke-width="1"/>
+    <text x="594" y="455" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#57606A">→ Signed Bundles   ·   ← Risk &amp; STH</text>
+
+    <!-- =============================================================== -->
+    <!-- DIRECTIONAL ARROWS: CENTER <-> RIGHT (x=728..776)               -->
+    <!-- =============================================================== -->
+    <line x1="730" y1="224" x2="772" y2="224" stroke="#0D8A65" stroke-width="2" marker-end="url(#arrow-em-light)"/>
+    <line x1="774" y1="364" x2="732" y2="364" stroke="#0369A1" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrow-sky-light)"/>
+
+    <!-- =============================================================== -->
+    <!-- COLUMN 3: SELF-HOSTED FEDERATION HUB (x=776..1168, w=392)       -->
+    <!-- =============================================================== -->
+    <rect x="776" y="80" width="392" height="416" rx="10" fill="#F6F8FA" stroke="#B6C0CA" stroke-width="1.2"/>
+    <rect x="776" y="80" width="392" height="34" rx="10" fill="#E7F6F0"/>
+    <rect x="776" y="102" width="392" height="12" fill="#E7F6F0"/>
+    <line x1="776" y1="114" x2="1168" y2="114" stroke="#9AD7C2" stroke-width="1"/>
+    <text x="790" y="102" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12" font-weight="700" fill="#0A6A4D" letter-spacing="0.5">03 · SELF-HOSTED FEDERATION HUB</text>
+    <text x="1154" y="102" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" font-weight="600" fill="#0A6A4D">JAR / Docker</text>
+
+    
+    <g transform="translate(790, 128)">
+      <rect width="364" height="78" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="12" width="3.5" height="54" rx="1.75" fill="#0D8A65"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12" font-weight="700" fill="#1F2328">Single JAR / Docker · Storage</text>
+      <text x="352" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" font-weight="600" fill="#0D8A65">SQLite / PG</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">SQLite WAL 零配置开箱即用 · 大集群可选 PostgreSQL 17</text>
+      <text x="14" y="64" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#6E7781">Javalin 6.7 REST + SSE · bootstrap-credentials.txt</text>
+    </g>
+    
+    <g transform="translate(790, 218)">
+      <rect width="364" height="78" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="12" width="3.5" height="54" rx="1.75" fill="#B45309"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12" font-weight="700" fill="#1F2328">Risk &amp; L0–L5 Governance + EigenTrust</text>
+      <text x="352" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" font-weight="600" fill="#B45309">RECUSAL</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">单集群 L2 封顶 (R_fed ≤ 43.9) · 同集群审核强制回避</text>
+      <text x="14" y="64" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#6E7781">EigenTrust 节点信誉 · 高翻案率自动降权只读 · HTTP 403</text>
+    </g>
+    
+    <g transform="translate(790, 308)">
+      <rect width="364" height="78" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="12" width="3.5" height="54" rx="1.75" fill="#0369A1"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12" font-weight="700" fill="#1F2328">RFC 9162 Merkle Audit Log + STH</text>
+      <text x="352" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" font-weight="600" fill="#0369A1">RFC 9162</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">防篡改只追加透明账本 · 签名树头与一致性数学证明</text>
+      <text x="14" y="64" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#6E7781">Tampered bundle → instant slashFactor = 0.0 revocation</text>
+    </g>
+    
+    <g transform="translate(790, 398)">
+      <rect width="364" height="78" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
+      <rect x="0" y="12" width="3.5" height="54" rx="1.75" fill="#0D8A65"/>
+      <text x="14" y="24" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12" font-weight="700" fill="#1F2328">Embedded React Control Plane WebUI</text>
+      <text x="352" y="23" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" font-weight="600" fill="#0D8A65">WEBUI + SSE</text>
+      <text x="14" y="45" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#57606A">内置安全运维控制台 + SSE 实时流 · 独立复核与申诉门户</text>
+      <text x="14" y="64" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#6E7781">React 19 + TS · Dual Light/Dark · Public /report appeal</text>
+    </g>
+
+    <!-- Bottom Sovereignty Guarantee Footer -->
+    <text x="32" y="522" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" fill="#6E7781">SOVEREIGNTY GUARANTEE: Hub only distributes cryptographically verifiable evidence &amp; risk scores — never executes remote auto-bans.</text>
+    <text x="1168" y="522" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="600" fill="#0D8A65">PURE JAVA 21</text>
+  </g>
+
+  <rect x="1" y="1" width="1198" height="538" rx="14" fill="none" stroke="#D0D7DE" stroke-width="1.2"/>
+</svg>

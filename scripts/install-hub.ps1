@@ -23,7 +23,7 @@ param(
     [string]$PublicUrl = "",
     [string]$JarPath = "",
     [string]$Version = "latest",
-    [string]$Repo = "YunqiMC/YunqiSentinel",
+    [string]$Repo = "abc123669/YunqiSentinel",
     [string]$JavaOpts = "-Xms64m -Xmx256m",
     [switch]$NoIpRefresh
 )

@@ -240,8 +240,8 @@ public final class SentinelGuiManager implements Listener {
                 if (!player.isOnline()) return;
                 if (suspects.isEmpty()) {
                     player.sendMessage(m.warn(
-                            "过去 <d> 天内周围 <r> 格未发现可疑行为记录。",
-                            "No suspect activity found within <r> blocks over the past <d> days.",
+                            "过去 <d> 天内周围 <r> 格未发现可疑行为记录。可走近受损区域或点击 <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click> 扩大排查范围。",
+                            "No suspect activity found within <r> blocks over the past <d> days. Move closer or click <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click> to widen the scan.",
                             Messages.unparsed("d", days), Messages.unparsed("r", radius)
                     ));
                     return;
@@ -254,7 +254,11 @@ public final class SentinelGuiManager implements Listener {
                     if (slot >= 45) break;
                     List<Component> lore = new ArrayList<>();
                     lore.add(mm(m.tr("<gray>身份类型:</gray> <white><kind></white>", "<gray>Actor Kind:</gray> <white><kind></white>"),
-                            Messages.unparsed("kind", s.actorKind().name())));
+                            Messages.unparsed("kind", m.labelActorKind(s.actorKind()))));
+                    if (s.actorKind().isPrivileged()) {
+                        lore.add(mm(m.tr("<gold><bold>★ 特权账号 — 将自动升级独立治理员复核</bold></gold>",
+                                "<gold><bold>★ Privileged Actor — auto-escalates to Stewards</bold></gold>")));
+                    }
                     lore.add(mm(m.tr("<gray>事件总数:</gray> <yellow><cnt></yellow>", "<gray>Total Events:</gray> <yellow><cnt></yellow>"),
                             Messages.unparsed("cnt", s.totalEvents())));
                     String breakdown = s.actionBreakdown().entrySet().stream()
@@ -324,6 +328,20 @@ public final class SentinelGuiManager implements Listener {
                     openCategoryPicker(player, targetId, priv, world, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ())
             );
         }
+        setButton(inv, holder, 45, makeItem(
+                Material.NAME_TAG,
+                m.tr("<aqua><bold>💡 举报离线玩家 / 管理员？</bold></aqua>", "<aqua><bold>💡 Report an Offline Player / Staff?</bold></aqua>"),
+                List.of(
+                        m.tr("<gray>对方已下线也没关系！可在聊天栏直接输入：</gray>", "<gray>You can still report offline players or staff:</gray>"),
+                        m.tr("<white>/report <玩家名> <详细原因></white>", "<white>/report <player> <reason...></white>"),
+                        m.tr("<gray>或前往被破坏处使用 <gold>/report here</gold> 无截图追查！</gray>",
+                             "<gray>Or stand near grief and run <gold>/report here</gold>!</gray>")
+                )
+        ), e -> runtime.scheduler().runEntity(player, () -> {
+            if (!player.isOnline()) return;
+            player.closeInventory();
+            player.sendMessage(m.formatReportHelp());
+        }));
         setBackButton(inv, holder, 49, () -> openReportRoot(player));
         openOnEntityScheduler(player, inv);
     }
@@ -364,7 +382,7 @@ public final class SentinelGuiManager implements Listener {
             lore.add(mm(m.tr("<gray>目标:</gray> <white><target></white>", "<gray>Target:</gray> <white><target></white>"),
                     Messages.unparsed("target", target.username())));
             lore.add(mm(m.tr("<gray>默认严重度:</gray> <yellow><sev></yellow>", "<gray>Default Severity:</gray> <yellow><sev></yellow>"),
-                    Messages.unparsed("sev", c.cat.defaultSeverity().name())));
+                    Messages.unparsed("sev", m.labelSeverity(c.cat.defaultSeverity()))));
             if (targetIsPrivileged) {
                 lore.add(mm(m.tr("<gold>⚠ 将自动升级独立治理员复核</gold>", "<gold>⚠ Auto-escalated to Stewards</gold>")));
             }
@@ -399,9 +417,13 @@ public final class SentinelGuiManager implements Listener {
                     }
                 });
                 runtime.scheduler().runAsync(() -> {
+                    String guiReason = m.tr(
+                            "界面举报: " + c.cat.labelZh() + " @ " + world + " " + x + "," + y + "," + z,
+                            "GUI Report: " + c.cat.labelEn() + " @ " + world + " " + x + "," + y + "," + z
+                    );
                     SentinelPluginRuntime.ReportSubmissionResult res = runtime.submitReport(
                             reporterId, target, targetIsPrivileged, c.cat,
-                            "GUI Report: " + c.cat.labelEn() + " @ " + world + " " + x + "," + y + "," + z,
+                            guiReason,
                             world, x, y, z
                     );
                     runtime.scheduler().runEntity(reporter, () -> {
@@ -437,12 +459,13 @@ public final class SentinelGuiManager implements Listener {
         fillBorder(inv, Material.BLACK_STAINED_GLASS_PANE);
 
         // 1. Setup Wizard
+        String tierDisplay = m.labelConsentTier(cfg.federation().effectiveConsentTier());
         setButton(inv, holder, 11, makeItem(
                 Material.NETHER_STAR,
                 m.tr("<aqua><bold>⚙ 配置向导 (Consent Tier / 熔断 / 联防)</bold></aqua>", "<aqua><bold>⚙ Setup Wizard</bold></aqua>"),
                 List.of(
-                        m.tr("<gray>当前隐私层级:</gray> <yellow>" + cfg.federation().effectiveConsentTier().name() + "</yellow>",
-                             "<gray>Consent Tier:</gray> <yellow>" + cfg.federation().effectiveConsentTier().name() + "</yellow>"),
+                        m.tr("<gray>当前隐私层级:</gray> <yellow>" + tierDisplay + "</yellow>",
+                             "<gray>Consent Tier:</gray> <yellow>" + tierDisplay + "</yellow>"),
                         m.tr("<gray>实验性紧急熔断:</gray> " + (cfg.emergencyBrake().enabled() ? "<red>已启用</red>" : "<green>已关闭(安全默认)</green>"),
                              "<gray>Emergency Brake:</gray> " + (cfg.emergencyBrake().enabled() ? "<red>ENABLED</red>" : "<green>DISABLED</green>")),
                         "",
@@ -707,10 +730,10 @@ public final class SentinelGuiManager implements Listener {
             lore.add(mm(m.tr("<gray>目标:</gray> <white><target></white>", "<gray>Target:</gray> <white><target></white>"),
                     Messages.unparsed("target", rep.target() != null ? rep.target().username() : "?")));
             lore.add(mm(m.tr("<gray>类型 / 状态:</gray> <yellow><cat> / <st></yellow>", "<gray>Category / Status:</gray> <yellow><cat> / <st></yellow>"),
-                    Messages.unparsed("cat", rep.category().name()),
-                    Messages.unparsed("st", rep.status().name())));
+                    Messages.unparsed("cat", m.labelCategory(rep.category())),
+                    Messages.unparsed("st", m.labelReportStatus(rep.status()))));
             lore.add(mm(m.tr("<gray>同步状态:</gray> <aqua><del></aqua>", "<gray>Delivery:</gray> <aqua><del></aqua>"),
-                    Messages.unparsed("del", entry.deliveryStatus())));
+                    Messages.unparsed("del", m.labelDeliveryStatus(entry.deliveryStatus()))));
             if (rep.targetIsPrivileged()) {
                 lore.add(mm(m.tr("<gold><bold>⚠ 特权目标 (管理员/服主) — 不可本地驳回</bold></gold>",
                         "<gold><bold>⚠ Privileged Target — local dismissal blocked</bold></gold>")));
@@ -739,7 +762,7 @@ public final class SentinelGuiManager implements Listener {
                 ReportStatus next = e.isRightClick() ? ReportStatus.REJECTED : ReportStatus.CONFIRMED;
                 runtime.localStore().updateLocalReportStatus(rep.reportId(), next, runtime.serverKeyId(), runtime.config().operatorClusterId());
                 player.sendMessage(m.success("案件 <id> 状态已更新为 <st>", "Report <id> updated to <st>",
-                        Messages.unparsed("id", rep.reportId()), Messages.unparsed("st", next.name())));
+                        Messages.unparsed("id", rep.reportId()), Messages.unparsed("st", m.labelReportStatus(next))));
                 openReportsQueueGui(player);
             });
         }
@@ -766,7 +789,7 @@ public final class SentinelGuiManager implements Listener {
                     mm(m.tr("<gray>行为人:</gray> <white><actor></white>", "<gray>Actor:</gray> <white><actor></white>"),
                             Messages.unparsed("actor", actorDisplay)),
                     mm(m.tr("<gray>分类 / 评分:</gray> <yellow><cat> (<sc>)</yellow>", "<gray>Category / Score:</gray> <yellow><cat> (<sc>)</yellow>"),
-                            Messages.unparsed("cat", a.category().name()),
+                            Messages.unparsed("cat", m.labelCategory(a.category())),
                             Messages.unparsed("sc", rec.assessment().abuseScore())),
                     mm(m.tr("<gray>紧急熔断:</gray> " + (a.brakeTriggered() ? "<red>已触发</red>" : "<green>仅告警</green>"),
                             "<gray>Brake:</gray> " + (a.brakeTriggered() ? "<red>TRIGGERED</red>" : "<green>Alert Only</green>"))),
@@ -802,7 +825,14 @@ public final class SentinelGuiManager implements Listener {
             runtime.scheduler().runGlobal(() -> {
                 SentinelConfig updated = SentinelConfig.setEmergencyBrakeEnabled(runtime.plugin(), !brakeOn);
                 runtime.applyUpdatedConfig(updated);
-                openAnomalyShieldGui(player);
+                runtime.scheduler().runEntity(player, () -> {
+                    if (!player.isOnline()) return;
+                    player.sendMessage(m.warn(
+                            "实验性紧急熔断已" + (!brakeOn ? "开启" : "关闭") + "并写入 config.yml。",
+                            "Experimental Emergency Brake " + (!brakeOn ? "ENABLED" : "DISABLED") + " and saved to config.yml."
+                    ));
+                    openAnomalyShieldGui(player);
+                });
             });
         });
 
@@ -831,7 +861,7 @@ public final class SentinelGuiManager implements Listener {
                         mm("<gray>Hub URL:</gray> <white><url></white>",
                                 Messages.unparsed("url", cfg.federation().hubUrl())),
                         mm(m.tr("<gray>共享层级:</gray> <yellow><tier></yellow>", "<gray>Consent Tier:</gray> <yellow><tier></yellow>"),
-                                Messages.unparsed("tier", cfg.federation().effectiveConsentTier().name())),
+                                Messages.unparsed("tier", m.labelConsentTier(cfg.federation().effectiveConsentTier()))),
                         mm(m.tr("<gray>STH 树大小:</gray> <green><sth></green>", "<gray>STH TreeSize:</gray> <green><sth></green>"),
                                 Messages.unparsed("sth", pinnedSth != null ? String.valueOf(pinnedSth.treeSize()) : m.tr("未固定", "Unpinned"))),
                         mm(m.tr("<gray>离线补偿队列:</gray> <white><spool></white>", "<gray>Offline Spool:</gray> <white><spool></white>"),

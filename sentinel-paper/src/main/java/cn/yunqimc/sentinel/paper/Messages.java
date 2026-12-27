@@ -1,14 +1,18 @@
 package cn.yunqimc.sentinel.paper;
 
+import cn.yunqimc.sentinel.api.model.ActorKind;
 import cn.yunqimc.sentinel.api.model.AnomalyAlert;
 import cn.yunqimc.sentinel.api.model.ConsentTier;
 import cn.yunqimc.sentinel.api.model.EnforcementAction;
 import cn.yunqimc.sentinel.api.model.ForensicAction;
 import cn.yunqimc.sentinel.api.model.ForensicRecord;
+import cn.yunqimc.sentinel.api.model.IncidentCategory;
 import cn.yunqimc.sentinel.api.model.IpCategory;
 import cn.yunqimc.sentinel.api.model.IpRiskVerdict;
 import cn.yunqimc.sentinel.api.model.PunishmentSyncEvent;
+import cn.yunqimc.sentinel.api.model.ReportStatus;
 import cn.yunqimc.sentinel.api.model.RiskProfile;
+import cn.yunqimc.sentinel.api.model.Severity;
 import cn.yunqimc.sentinel.api.model.WantedLevel;
 import cn.yunqimc.sentinel.forensics.SuspectSummary;
 import net.kyori.adventure.text.Component;
@@ -93,6 +97,160 @@ public final class Messages {
         return error("此命令仅限在线玩家使用。", "This command can only be used by an online player.");
     }
 
+    public String labelActorKind(ActorKind kind) {
+        if (kind == null) {
+            return tr("未知来源", "Unknown");
+        }
+        return switch (kind) {
+            case PLAYER -> tr("普通玩家", "Player");
+            case ADMIN -> tr("管理员/特权", "Admin/Staff");
+            case CONSOLE -> tr("控制台", "Console");
+            case FAKE_PLAYER -> tr("假人/自动化", "Fake Player");
+            case CONTRAPTION -> tr("机械装置", "Contraption");
+            case SYSTEM -> tr("系统/环境", "System");
+        };
+    }
+
+    public String labelCategory(IncidentCategory category) {
+        if (category == null) {
+            return tr("其他安全事件", "Other Security Incident");
+        }
+        return zh ? category.labelZh() : category.labelEn();
+    }
+
+    public String labelSeverity(Severity severity) {
+        if (severity == null) {
+            return tr("中度", "Moderate");
+        }
+        return zh ? severity.labelZh() : severity.labelEn();
+    }
+
+    public String labelReportStatus(ReportStatus status) {
+        if (status == null) {
+            return tr("待处理", "Open");
+        }
+        return switch (status) {
+            case OPEN -> tr("待处理", "Open");
+            case UNDER_REVIEW -> tr("复核中", "Under Review");
+            case CONFIRMED -> tr("已确证", "Confirmed");
+            case REJECTED -> tr("已驳回", "Rejected");
+            case APPEALED -> tr("申诉复核中", "Appealed");
+            case OVERTURNED -> tr("已翻案撤销", "Overturned");
+            case ESCALATED_STEWARD -> tr("已升级独立治理员", "Escalated to Steward");
+        };
+    }
+
+    public String labelAppealStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return tr("待处理", "Pending");
+        }
+        return switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "PENDING" -> tr("待独立复核", "Pending Review");
+            case "UPHELD" -> tr("维持原判", "Upheld");
+            case "OVERTURNED" -> tr("申诉通过(已撤销)", "Overturned");
+            default -> status;
+        };
+    }
+
+    public String labelDeliveryStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return tr("本地已留证", "Local Only");
+        }
+        return switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "LOCAL_ONLY", "LOCAL" -> tr("仅本服留证 (离线模式)", "Local Only");
+            case "ACCEPTED" -> tr("已签名同步至联邦 Hub", "Synced to Federation Hub");
+            case "SPOOLED_OFFLINE" -> tr("已本地暂存 (待联网自动同步)", "Spooled Offline (Auto-Sync Pending)");
+            case "BLOCKED_BY_CONSENT" -> tr("仅本服留证 (当前隐私层级未上传)", "Local Only (Consent Tier)");
+            case "REJECTED" -> tr("已本地留证 (Hub 暂未接收)", "Saved Locally (Hub Rejected)");
+            default -> status;
+        };
+    }
+
+    public String labelConsentTier(ConsentTier tier) {
+        if (tier == null) {
+            return ConsentTier.TIER_0_LOCAL_ONLY.name();
+        }
+        return tier.name() + " (" + (zh ? tier.labelZh() : tier.labelEn()) + ")";
+    }
+
+    public static IncidentCategory inferCategoryFromSuspect(SuspectSummary suspect) {
+        if (suspect == null || suspect.actionBreakdown() == null || suspect.actionBreakdown().isEmpty()) {
+            return IncidentCategory.GRIEF_MASS_DESTRUCTION;
+        }
+        Map<ForensicAction, Integer> bd = suspect.actionBreakdown();
+        int tnt = bd.getOrDefault(ForensicAction.TNT_PRIME, 0) + bd.getOrDefault(ForensicAction.EXPLOSION, 0);
+        int npc = bd.getOrDefault(ForensicAction.NPC_MANNEQUIN_SPAWN, 0);
+        int theft = bd.getOrDefault(ForensicAction.CONTAINER_TAKE, 0);
+        int adminCmd = bd.getOrDefault(ForensicAction.ADMIN_COMMAND, 0) + bd.getOrDefault(ForensicAction.PERMISSION_CHANGE, 0);
+        int blocks = bd.getOrDefault(ForensicAction.BLOCK_BREAK, 0)
+                + bd.getOrDefault(ForensicAction.FIRE_LAVA_PLACE, 0)
+                + bd.getOrDefault(ForensicAction.BULK_EDIT, 0);
+
+        if (suspect.actorKind() != null && suspect.actorKind().isPrivileged() && adminCmd > 0 && adminCmd >= blocks) {
+            return IncidentCategory.ADMIN_POWER_ABUSE;
+        }
+        if (tnt > 0 && tnt >= blocks && tnt >= theft) {
+            return IncidentCategory.TNT_ABUSE;
+        }
+        if (npc > 0 && npc >= blocks && npc >= theft) {
+            return IncidentCategory.NPC_ENTITY_STORM;
+        }
+        if (theft > 0 && theft >= blocks) {
+            return IncidentCategory.CONTAINER_THEFT;
+        }
+        return IncidentCategory.GRIEF_MASS_DESTRUCTION;
+    }
+
+    public Component formatReportHelp() {
+        return parse(
+                tr(
+                        "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel 安全举报指南</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
+                                + "<gray>不需要提前截图！系统会自动附加本地 15–30 天 Ed25519 签名取证包：</gray>\n"
+                                + "  <click:run_command:'/report'><aqua><underlined>/report</underlined></aqua></click> <gray>— 打开图形化举报中心（推荐）</gray>\n"
+                                + "  <click:run_command:'/report here'><gold><underlined>/report here [半径] [天数]</underlined></gold></click> <gray>— 追查当前位置附近 15–30 天破坏/偷窃嫌疑人</gray>\n"
+                                + "  <click:suggest_command:'/report <玩家名> <详细原因>'><yellow>/report <玩家名> <原因...></yellow></click> <gray>— 直接举报指定玩家或管理员</gray>\n"
+                                + "  <click:suggest_command:'/report appeal <案件号> <凭证> <申诉说明>'><green>/report appeal <案件号> <凭证> <说明></green></click> <gray>— 凭申诉凭证自助申诉</gray>\n"
+                                + "<gold>公平保障：</gold><gray>举报 OP / 管理员 / 服主时会自动升级独立治理员复核，无法被本服单方压制。</gray>\n"
+                                + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
+                        "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel Report Guide</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
+                                + "<gray>No screenshots needed! Local 15-30d Ed25519-signed forensic proof is attached automatically:</gray>\n"
+                                + "  <click:run_command:'/report'><aqua><underlined>/report</underlined></aqua></click> <gray>— Open the native Report Center GUI (recommended)</gray>\n"
+                                + "  <click:run_command:'/report here'><gold><underlined>/report here [radius] [days]</underlined></gold></click> <gray>— Investigate nearby grief/theft suspects over 15-30 days</gray>\n"
+                                + "  <click:suggest_command:'/report <player> <reason>'><yellow>/report <player> <reason...></yellow></click> <gray>— Directly report a player or staff member</gray>\n"
+                                + "  <click:suggest_command:'/report appeal <reportId> <token> <statement>'><green>/report appeal <id> <token> <statement></green></click> <gray>— Submit a self-service appeal</gray>\n"
+                                + "<gold>Fair Governance:</gold> <gray>Reports against OP / Staff / Owners auto-escalate to independent Stewards.</gray>\n"
+                                + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
+                )
+        );
+    }
+
+    public Component formatAdminHelp() {
+        return parse(
+                tr(
+                        "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel 管理命令速查</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
+                                + "  <click:run_command:'/ys'><aqua>/ys</aqua></click> <gray>— 打开图形化管理控制中心</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:run_command:'/ys wizard'><aqua>/ys wizard</aqua></click> <gray>— 交互配置向导</gray>\n"
+                                + "  <click:run_command:'/ys doctor'><green>/ys doctor</green></click> <gray>— 全面自检诊断</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:suggest_command:'/ys join <hubUrl> <token> '><gold>/ys join</gold></click> <gray>— 一键接入联盟 Hub</gray>\n"
+                                + "  <click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [半径] [天数] [玩家]</yellow></click> <gray>— 空间取证检索</gray>\n"
+                                + "  <click:suggest_command:'/ys risk '><yellow>/ys risk <玩家|UUID></yellow></click> <gray>— 查信誉/风险</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:suggest_command:'/ys ip '><yellow>/ys ip <IP|refresh></yellow></click> <gray>— 离线双栈 IP 情报</gray>\n"
+                                + "  <gray>处置与运维:</gray> <white>/ys report</white> | <white>/ys punish</white> | <white>/ys revoke</white> | <white>/ys quarantine</white> | <white>/ys brake</white> | <white>/ys purge</white> | <white>/ys simulate</white> | <white>/ys reload</white>\n"
+                                + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
+                        "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel Admin Reference</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
+                                + "  <click:run_command:'/ys'><aqua>/ys</aqua></click> <gray>— Admin Control Center GUI</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:run_command:'/ys wizard'><aqua>/ys wizard</aqua></click> <gray>— Interactive Setup Wizard</gray>\n"
+                                + "  <click:run_command:'/ys doctor'><green>/ys doctor</green></click> <gray>— Full Diagnostics</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:suggest_command:'/ys join <hubUrl> <token> '><gold>/ys join</gold></click> <gray>— 1-Command Hub Join</gray>\n"
+                                + "  <click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [radius] [days] [actor]</yellow></click> <gray>— Spatial Forensics</gray>\n"
+                                + "  <click:suggest_command:'/ys risk '><yellow>/ys risk <player|UUID></yellow></click> <gray>— Trust/Risk</gray>  <dark_gray>|</dark_gray>  "
+                                + "<click:suggest_command:'/ys ip '><yellow>/ys ip <addr|refresh></yellow></click> <gray>— Offline IP Intel</gray>\n"
+                                + "  <gray>Ops:</gray> <white>/ys report</white> | <white>/ys punish</white> | <white>/ys revoke</white> | <white>/ys quarantine</white> | <white>/ys brake</white> | <white>/ys purge</white> | <white>/ys simulate</white> | <white>/ys reload</white>\n"
+                                + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
+                )
+        );
+    }
+
     /**
      * Renders a single untrusted-safe user report confirmation message (also used in unit tests
      * to guarantee MiniMessage tag injection resistance).
@@ -132,7 +290,7 @@ public final class Messages {
                 unparsed("cat", categoryLabel),
                 unparsed("reason", reason),
                 unparsed("hash", shortHash),
-                unparsed("status", deliveryStatus),
+                unparsed("status", labelDeliveryStatus(deliveryStatus)),
                 unparsed("token", appealToken == null || appealToken.isBlank() ? "N/A" : appealToken)
         );
     }
@@ -237,21 +395,29 @@ public final class Messages {
         String lastTime = TS_FMT.format(Instant.ofEpochSecond(suspect.lastEpochSec()));
         String firstTime = TS_FMT.format(Instant.ofEpochSecond(suspect.firstEpochSec()));
         String safeTargetArg = sanitizeCommandToken(suspect.actorName());
-        String reportCmd = "/report submit " + safeTargetArg + " GRIEF_MASS_DESTRUCTION Nearby_grief_at_"
-                + suspect.sampleX() + "_" + suspect.sampleY() + "_" + suspect.sampleZ();
+        IncidentCategory inferredCat = inferCategoryFromSuspect(suspect);
+        String kindLabel = labelActorKind(suspect.actorKind());
+        String catLabel = labelCategory(inferredCat);
+        String defaultReason = tr(
+                "坐标(" + suspect.sampleX() + "," + suspect.sampleY() + "," + suspect.sampleZ() + ")附近发现异常破坏",
+                "Suspicious_activity_near_" + suspect.sampleX() + "_" + suspect.sampleY() + "_" + suspect.sampleZ()
+        );
+        String reportCmd = "/report submit " + safeTargetArg + " " + inferredCat.name() + " " + defaultReason;
         String hoverDetail = tr(
-                "行为人: " + suspect.actorName() + " (" + suspect.actorKind().name() + ")\n"
+                "行为人: " + suspect.actorName() + " (" + kindLabel + ")\n"
+                        + "推荐分类: " + catLabel + "\n"
                         + "总计事件: " + suspect.totalEvents() + "\n"
                         + "明细: " + breakdown + "\n"
                         + "时间范围: " + firstTime + " ~ " + lastTime + "\n"
                         + "样例坐标: " + suspect.sampleX() + ", " + suspect.sampleY() + ", " + suspect.sampleZ() + "\n"
-                        + "点击立即发起带签名取证包的无截图举报！",
-                "Actor: " + suspect.actorName() + " (" + suspect.actorKind().name() + ")\n"
+                        + "点击填入无截图签名举报命令，可直接回车或补充说明后提交！",
+                "Actor: " + suspect.actorName() + " (" + kindLabel + ")\n"
+                        + "Suggested category: " + catLabel + "\n"
                         + "Total events: " + suspect.totalEvents() + "\n"
                         + "Breakdown: " + breakdown + "\n"
                         + "Window: " + firstTime + " ~ " + lastTime + "\n"
                         + "Sample pos: " + suspect.sampleX() + ", " + suspect.sampleY() + ", " + suspect.sampleZ() + "\n"
-                        + "Click to submit a signed no-screenshot report!"
+                        + "Click to pre-fill signed report command — press Enter to submit!"
         );
 
         // Escape hover text via TagResolver by constructing component safely
@@ -261,12 +427,14 @@ public final class Messages {
         ).clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand(reportCmd))
          .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(hoverComp));
 
+        String kindColor = (suspect.actorKind() != null && suspect.actorKind().isPrivileged()) ? "<gold>" : "<dark_gray>";
+        String kindClose = "</" + stripBrackets(kindColor) + ">";
         Component prefix = parse(
-                "<dark_gray>#<idx></dark_gray> <white><actor></white> <dark_gray>(<kind>)</dark_gray> "
+                "<dark_gray>#<idx></dark_gray> <white><actor></white> " + kindColor + "(<kind>)" + kindClose + " "
                         + "<yellow><count></yellow> <gray><breakdown></gray> <dark_gray>[@ <time>]</dark_gray> ",
                 unparsed("idx", index),
                 unparsed("actor", suspect.actorName()),
-                unparsed("kind", suspect.actorKind().name()),
+                unparsed("kind", kindLabel),
                 unparsed("count", suspect.totalEvents()),
                 unparsed("breakdown", breakdown),
                 unparsed("time", lastTime)
@@ -343,18 +511,22 @@ public final class Messages {
                 .collect(Collectors.joining(", "));
         String feeds = verdict.matchedFeeds().isEmpty() ? "-" : String.join(", ", verdict.matchedFeeds());
         String riskColor = verdict.riskScore() >= 70 ? "<red>" : (verdict.riskScore() >= 35 ? "<yellow>" : "<green>");
+        String orgText = verdict.asnOrg().isBlank() ? tr("未收录组织", "Unknown Org") : verdict.asnOrg();
+        String asnDisplay = verdict.asn() > 0
+                ? ("AS" + verdict.asn() + " " + orgText)
+                : (verdict.asnOrg().isBlank() ? tr("未知 ASN", "Unknown ASN") : orgText);
         return prefixed(
                 tr(
                         "<white>IP 情报查询:</white> <aqua><ip></aqua> <dark_gray>(<prefix>)</dark_gray>\n"
                                 + "<gray>风险评分:</gray> " + riskColor + "<score>/100</" + stripBrackets(riskColor) + "> "
                                 + "<dark_gray>|</dark_gray> <gray>分类:</gray> <yellow><cats></yellow>\n"
-                                + "<gray>ASN / 组织:</gray> <white>AS<asn> <org></white> <dark_gray>[<cc>]</dark_gray>\n"
+                                + "<gray>ASN / 组织:</gray> <white><asnorg></white> <dark_gray>[<cc>]</dark_gray>\n"
                                 + "<gray>共享网络(CGNAT/加速器防误杀):</gray> <white><shared></white> <dark_gray>(规避权重系数 <mult>)</dark_gray>\n"
                                 + "<gray>命中情报源:</gray> <dark_aqua><feeds></dark_aqua>",
                         "<white>IP Intelligence:</white> <aqua><ip></aqua> <dark_gray>(<prefix>)</dark_gray>\n"
                                 + "<gray>Risk Score:</gray> " + riskColor + "<score>/100</" + stripBrackets(riskColor) + "> "
                                 + "<dark_gray>|</dark_gray> <gray>Categories:</gray> <yellow><cats></yellow>\n"
-                                + "<gray>ASN / Org:</gray> <white>AS<asn> <org></white> <dark_gray>[<cc>]</dark_gray>\n"
+                                + "<gray>ASN / Org:</gray> <white><asnorg></white> <dark_gray>[<cc>]</dark_gray>\n"
                                 + "<gray>Shared Network (CGNAT/Accel Safe):</gray> <white><shared></white> <dark_gray>(evasion mult <mult>)</dark_gray>\n"
                                 + "<gray>Matched Feeds:</gray> <dark_aqua><feeds></dark_aqua>"
                 ),
@@ -362,8 +534,7 @@ public final class Messages {
                 unparsed("prefix", verdict.normalizedPrefix()),
                 unparsed("score", verdict.riskScore()),
                 unparsed("cats", cats),
-                unparsed("asn", verdict.asn()),
-                unparsed("org", verdict.asnOrg().isBlank() ? "Unknown" : verdict.asnOrg()),
+                unparsed("asnorg", asnDisplay),
                 unparsed("cc", verdict.countryCode().isBlank() ? "--" : verdict.countryCode()),
                 unparsed("shared", verdict.sharedNetwork() ? tr("是", "Yes") : tr("否", "No")),
                 unparsed("mult", String.format(Locale.ROOT, "%.2f", verdict.evasionWeightMultiplier())),

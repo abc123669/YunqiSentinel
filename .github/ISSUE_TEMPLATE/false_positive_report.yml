@@ -1,0 +1,84 @@
+name: "⚖️ False Positive & Risk Calibration / 误判与风控校准"
+description: "Report shared-network, CGNAT, game accelerator, IPv6 /64 misclassifications, or risk-scoring calibration issues / 报告共享网络、CGNAT、游戏加速器、IPv6 /64 误判或风险评分校准问题"
+title: "[FP / Calibration]: "
+labels: ["false-positive", "risk-calibration", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### ⚠️ Privacy & Governance Notice / 隐私与治理须知
+        - **NEVER paste full personal/residential player IPv4 or IPv6 addresses.** Share only public **ASN numbers** (e.g., `AS4134`, `AS45102`), provider/accelerator names, or public relay CIDR blocks.
+        - **Individual player ban appeal? / 玩家个人封禁申诉？** This form is for **engine/IPDB/scoring calibration**, not individual case adjudication. Players should submit appeals via `/report appeal <reportId> <appealToken> <reason>` or the Federation Hub's public **Appeals** page.
+
+  - type: dropdown
+    id: fp_category
+    attributes:
+      label: "Calibration Category / 误判或校准类别"
+      description: "Select the subsystem affected / 请选择出现误判或需要校准的子系统"
+      options:
+        - "CN Game Accelerator misclassified (NetEase UU / XunYou / LeiShen / Biubiu / 国内游戏加速器误判)"
+        - "Mobile Carrier CGNAT / Campus / Shared Household NAT false positive (蜂窝 CGNAT / 校园网 / 共享宽带误判)"
+        - "IPv6 /64 or /56 prefix aggregation / ISP classification issue (IPv6 /64 或 /56 前缀归类异常)"
+        - "Open IP Feed stale or mislabeled CIDR / ASN (开源 IP 情报源网段过期或误标)"
+        - "BanEvasionCorrelator score too high / shared-network collateral alert (规避关联器评分偏高或误警)"
+        - "RiskScoringEngine / WantedLevel / Decay calibration (风险评分 / 通缉等级 / 衰减参数校准)"
+        - "AdminAbuseDetector / Experimental Emergency Brake false alarm (管理员滥权检测或紧急熔断误报)"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "YunqiSentinel Version & IPDB Refresh Timestamp / 版本与 IP 库更新时间"
+      placeholder: "e.g. YunqiSentinel 1.0.0 | IPDB refreshed 2026-12-27 | Paper 1.21.11 / Velocity 3.4"
+    validations:
+      required: true
+
+  - type: input
+    id: network_metadata
+    attributes:
+      label: "ASN / ISP / Accelerator Name (NO raw player IPs!) / ASN 编号、运营商或加速器名称（禁止填写个人原始 IP）"
+      description: "Provide the ASN (e.g. AS4837), network provider, accelerator product name, or public relay prefix / 填写 ASN、运营商、加速器产品名或公共中继网段"
+      placeholder: "e.g. NetEase UU Accelerator (Shanghai BGP relay) / China Mobile CGNAT AS9808"
+    validations:
+      required: false
+
+  - type: textarea
+    id: observed_output
+    attributes:
+      label: "Redacted Diagnostic Output / 脱敏后的诊断输出"
+      description: "Paste anonymized `/ys ip`, `/ys risk`, or anomaly alert explanations (category, ASN, risk score, WantedLevel, S_net, abuseScore) / 粘贴脱敏后的 `/ys ip`、`/ys risk` 或告警解释输出"
+      render: text
+      placeholder: |
+        Example:
+        category=DATACENTER_VPN, asn=ASxxxxx, confidence=0.85
+        riskScore=..., wantedLevel=L2_CAUTION, S_net=..., autoBanAllowed=false
+        explanations=[...]
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_outcome
+    attributes:
+      label: "Expected Classification & Supporting Evidence / 预期判定与依据"
+      description: "What category, dampening multiplier, or threshold behavior is expected? Include public references (PeeringDB, WHOIS, benign admin workflow) if available / 说明期望的分类标签、衰减系数或阈值表现，并附公开参考信息"
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact_context
+    attributes:
+      label: "Operational Impact & Context / 影响范围与场景说明"
+      description: "How many legitimate players or staff actions were affected? Confirm whether any automated block occurred under your local config.yml / 影响了多少正常玩家或管理操作？请说明本地 config.yml 策略配置"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy_attestation
+    attributes:
+      label: "Privacy & Governance Confirmation / 隐私与规范确认"
+      options:
+        - label: "I confirm NO raw personal residential IP addresses or unredacted PII are included in this issue / 我确认本报告不包含任何真实玩家个人住宅原始 IP 或未脱敏个人隐私信息"
+          required: true
+        - label: "I confirm this is a calibration/classification issue rather than an individual player ban appeal / 我确认这是算法或情报源校准问题，而非单个玩家封禁申诉"
+          required: true

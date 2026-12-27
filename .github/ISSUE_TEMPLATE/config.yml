@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🔒 Report a Security Vulnerability / 私密报告安全漏洞 (SECURITY.md)"
+    url: https://github.com/abc123669/YunqiSentinel/security/advisories/new
+    about: "Do NOT file public issues for security bugs. Submit privately via GitHub Security Advisories — see SECURITY.md for our threat model & response SLA. / 请勿公开提交安全漏洞，请通过 GitHub 私密安全通告报告，详见 SECURITY.md。"
+  - name: "🛡️ Security Policy & Cryptographic Threat Model / 安全策略与威胁模型"
+    url: https://github.com/abc123669/YunqiSentinel/blob/main/SECURITY.md
+    about: "Review Ed25519 domain separation, ReplayGuard, RFC 9162 Merkle log, and disclosure policy. / 查阅密码学威胁模型、防重放机制与漏洞披露规范。"
+  - name: "🔏 Privacy Policy & Data Governance / 隐私承诺与数据治理 (PRIVACY.md)"
+    url: https://github.com/abc123669/YunqiSentinel/blob/main/PRIVACY.md
+    about: "Inspect Consent Tiers 0-3, hard zero-collection boundaries, 30-day HMAC crypto-shredding, and egress-audit.jsonl verification. / 查阅隐私共享层级、零采集红线与本地出站审计验证方法。"
+  - name: "📘 Architecture & Technical Documentation / 系统架构与文档 (docs/ARCHITECTURE.md)"
+    url: https://github.com/abc123669/YunqiSentinel/blob/main/docs/ARCHITECTURE.md
+    about: "Read system architecture, .yqseg columnar forensics, Hub HTTP/SSE API, and PlatformAdapter SPI guides. / 查阅系统架构设计、列式取证引擎与多平台扩展文档。"

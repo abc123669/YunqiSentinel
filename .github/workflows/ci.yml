@@ -32,7 +32,7 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: "10"
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -78,11 +78,14 @@ jobs:
 
       - name: Run full test suite & package single-JAR releases
         run: |
+          test -f webui/dist/index.html || { echo "ERROR: Restored webui/dist/index.html not found"; exit 1; }
+          sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew check packageRelease --no-daemon
 
-      - name: Generate SHA-256 release checksums
+      - name: Verify embedded WebUI & generate SHA-256 release checksums
         run: |
+          jar tf dist/YunqiSentinel-Hub-*.jar | grep -Fx 'webui/index.html' || { echo "ERROR: Embedded WebUI missing from Hub JAR"; exit 1; }
           cd dist
           sha256sum YunqiSentinel-*.jar > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -130,7 +133,7 @@ jobs:
           push: false
           load: false
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
 
   release:
     name: Publish GitHub Release
@@ -140,18 +143,37 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download packaged release artifacts
         uses: actions/download-artifact@v4
         with:
           name: yunqisentinel-dist
           path: dist
 
+      - name: Resolve release notes file
+        id: notes
+        run: |
+          if [ -f "docs/RELEASE_NOTES_${GITHUB_REF_NAME}.md" ]; then
+            echo "body_path=docs/RELEASE_NOTES_${GITHUB_REF_NAME}.md" >> "$GITHUB_OUTPUT"
+            echo "generate=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "body_path=" >> "$GITHUB_OUTPUT"
+            echo "generate=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          name: "YunqiSentinel ${{ github.ref_name }}"
+          body_path: ${{ steps.notes.outputs.body_path }}
+          generate_release_notes: ${{ steps.notes.outputs.generate }}
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             dist/YunqiSentinel-*.jar
             dist/SHA256SUMS.txt
+            docker/docker-compose.yml
+            scripts/install-hub.sh
+            scripts/install-hub.ps1

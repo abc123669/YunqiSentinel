@@ -18,7 +18,7 @@ YunqiSentinel is designed for adversarial multi-server Minecraft federations whe
 **Do not open public GitHub issues for suspected security vulnerabilities.**
 
 ### Reporting Channels
-- **Preferred:** GitHub Private Security Advisories (`Security` tab -> `Report a vulnerability` on `YunqiMC/YunqiSentinel`).
+- **Preferred:** GitHub Private Security Advisories (`Security` tab -> `Report a vulnerability` on `abc123669/YunqiSentinel`).
 - **Fallback:** Contact the project maintainers via the security contact published in the repository profile.
 
 ### What to Include

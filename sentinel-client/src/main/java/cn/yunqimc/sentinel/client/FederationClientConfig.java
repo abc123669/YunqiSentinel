@@ -24,7 +24,7 @@ public record FederationClientConfig(
 ) {
     public static final int DEFAULT_CONNECT_TIMEOUT_MS = 5_000;
     public static final int DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
-    public static final String DEFAULT_UPDATE_CHECK_REPO = "YunqiMC/YunqiSentinel";
+    public static final String DEFAULT_UPDATE_CHECK_REPO = "abc123669/YunqiSentinel";
 
     public FederationClientConfig {
         hubUrl = normalizeHubUrl(hubUrl);

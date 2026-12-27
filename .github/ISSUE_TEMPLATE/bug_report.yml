@@ -1,0 +1,100 @@
+name: "🐛 Bug Report / 缺陷报告"
+description: "Report a bug, crash, or unexpected behavior in YunqiSentinel / 报告 YunqiSentinel 的故障、崩溃或异常行为"
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Before submitting / 提交前请注意：**
+        - 🔒 **Security vulnerabilities / 安全漏洞：** Do **NOT** open a public issue. Use [GitHub Private Security Advisories](https://github.com/abc123669/YunqiSentinel/security/advisories/new) and follow [`SECURITY.md`](https://github.com/abc123669/YunqiSentinel/blob/main/SECURITY.md).
+        - ⚖️ **Shared-IP / CGNAT / Accelerator / Risk false positives / 共享网络与风控误判：** Please use the **False Positive & Risk Calibration** template instead.
+        - 🔏 **Privacy / 隐私保护：** Never paste raw player residential IP addresses, Ed25519 private keys, Bearer tokens, or enrollment tokens.
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Platform / 运行平台"
+      description: "Select the primary platform or module where the bug occurred / 请选择出现问题的平台或组件"
+      options:
+        - "Paper 1.21.x (sentinel-paper)"
+        - "Purpur 1.21.x (sentinel-paper)"
+        - "Folia 1.21.x (sentinel-paper)"
+        - "Velocity 3.4+ (sentinel-velocity)"
+        - "Federation Hub — Standalone JAR / Docker (sentinel-hub)"
+        - "WebUI Operations Workbench (webui)"
+        - "Core Library / SPI (sentinel-api / crypto / ipdb / forensics / risk / client)"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "Version & Environment / 版本与运行环境"
+      description: "Include YunqiSentinel version, server/proxy build, Java version, and OS / 请填写 YunqiSentinel 版本、服务端或代理端版本、Java 版本与操作系统"
+      placeholder: "e.g. YunqiSentinel 1.0.0 | Paper 1.21.11-133 | Java 21.0.11 | Ubuntu 24.04"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: consent_tier
+    attributes:
+      label: "Consent Tier / 当前隐私共享层级"
+      description: "Active federation.consent-tier (if applicable) / 插件当前配置的隐私共享层级（如适用）"
+      options:
+        - "TIER_0_LOCAL_ONLY (Default / 默认本地自治)"
+        - "TIER_1_READ_ONLY"
+        - "TIER_2_VERIFIED_EVIDENCE"
+        - "TIER_3_EVASION_TELEMETRY"
+        - "N/A (Hub / WebUI / Core Library)"
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "What Happened? / 问题描述"
+      description: "Clearly describe the bug and its impact / 请清晰描述故障现象与影响"
+      placeholder: "Describe what went wrong and what you expected to happen..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "Steps to Reproduce / 复现步骤"
+      description: "Minimal step-by-step instructions to trigger the bug / 提供可稳定复现的最小步骤"
+      placeholder: |
+        1. Start server/hub with ...
+        2. Run command `/ys ...` or send request to `/api/v1/...`
+        3. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor_output
+    attributes:
+      label: "`/ys doctor` Output / 诊断信息输出"
+      description: "Paste `/ys doctor`, `/ysproxy doctor`, or Hub `/api/v1/health` output (redact private domains/tokens) / 粘贴诊断输出（请隐藏私密域名与令牌）"
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Relevant Logs & Stack Traces / 相关日志与异常堆栈"
+      description: "Paste relevant console logs, stack traces, or browser console errors / 粘贴相关控制台日志、异常堆栈或浏览器报错"
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "Pre-Submission Checklist / 提交确认"
+      options:
+        - label: "I searched existing issues and confirmed this is not a duplicate or security vulnerability / 我已搜索现有 Issue，确认非重复提交且非安全漏洞"
+          required: true
+        - label: "I redacted all private keys, Bearer/enrollment tokens, and raw player IP addresses / 我已移除所有私钥、Bearer/邀请令牌以及玩家原始 IP 地址"
+          required: true

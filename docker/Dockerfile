@@ -67,7 +67,7 @@ FROM eclipse-temurin:21-jre-alpine AS runtime
 
 LABEL org.opencontainers.image.title="YunqiSentinel Federation Hub" \
       org.opencontainers.image.description="Zero-trust Minecraft cross-server security, forensics, IP intelligence & federated governance hub" \
-      org.opencontainers.image.source="https://github.com/YunqiMC/YunqiSentinel" \
+      org.opencontainers.image.source="https://github.com/abc123669/YunqiSentinel" \
       org.opencontainers.image.licenses="MPL-2.0"
 
 RUN apk add --no-cache curl ca-certificates tzdata \

@@ -4,7 +4,7 @@
 #
 # Usage:
 #   ./scripts/install-hub.sh [options]
-#   curl -fsSL https://raw.githubusercontent.com/YunqiMC/YunqiSentinel/main/scripts/install-hub.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/abc123669/YunqiSentinel/main/scripts/install-hub.sh | bash
 #
 # Options:
 #   --dir <path>         Target install directory (default: ./yunqisentinel-hub)
@@ -14,7 +14,7 @@
 #   --public-url <url>   External Hub URL embedded in /ys join commands
 #   --jar <path>         Use an explicit local YunqiSentinel-Hub-*.jar
 #   --version <tag>      GitHub release tag to download (default: latest)
-#   --repo <owner/repo>  GitHub repository (default: YunqiMC/YunqiSentinel)
+#   --repo <owner/repo>  GitHub repository (default: abc123669/YunqiSentinel)
 #   --java-opts <opts>   JVM options (default: "-Xms64m -Xmx256m")
 #   --no-ip-refresh      Disable outbound open-feed IPDB downloads during init
 #   --install-systemd    Install & print enable instructions for systemd unit (Linux root/sudo)
@@ -29,7 +29,7 @@ HUB_NAME="YunqiSentinel Federation Hub"
 PUBLIC_URL=""
 EXPLICIT_JAR=""
 RELEASE_VERSION="latest"
-GITHUB_REPO="YunqiMC/YunqiSentinel"
+GITHUB_REPO="abc123669/YunqiSentinel"
 JAVA_OPTS="-Xms64m -Xmx256m"
 NO_IP_REFRESH="false"
 INSTALL_SYSTEMD="false"
