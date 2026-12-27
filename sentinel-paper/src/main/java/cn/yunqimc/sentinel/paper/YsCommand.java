@@ -187,11 +187,15 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                         : (cfg.isUsingCustomSelfHostedHub()
                                 ? m.tr("已自动停用 (已接入自建 Hub，绝不回连官方)", "AUTO-DISABLED (Self-Hosted Hub Active)")
                                 : m.tr("已关闭", "DISABLED"));
+                String connLabel = cfg.officialIntel().directConnection()
+                        ? m.tr("直连(NO_PROXY)", "DIRECT(NO_PROXY)")
+                        : m.tr("系统代理", "SYSTEM_PROXY");
                 sender.sendMessage(m.info(
-                        "官方签名风险情报: <aqua><state></aqua> | 源=<white><url></white> | 信任=<yellow><trust></yellow> (<kid>) | 缓存条目=<green><cnt></green> | STH=<tree> | 状态=<sync> (<msg>)",
-                        "Official Signed Intel: <aqua><state></aqua> | Hub=<white><url></white> | Trust=<yellow><trust></yellow> (<kid>) | Entries=<green><cnt></green> | STH=<tree> | Sync=<sync> (<msg>)",
+                        "官方签名风险情报: <aqua><state></aqua> | 源=<white><url></white> | 连接=<white><conn></white> | 信任=<yellow><trust></yellow> (<kid>) | 缓存条目=<green><cnt></green> | STH=<tree> | 状态=<sync> (<msg>)",
+                        "Official Signed Intel: <aqua><state></aqua> | Hub=<white><url></white> | Conn=<white><conn></white> | Trust=<yellow><trust></yellow> (<kid>) | Entries=<green><cnt></green> | STH=<tree> | Sync=<sync> (<msg>)",
                         Messages.unparsed("state", stateLabel),
                         Messages.unparsed("url", cfg.officialIntel().hubUrl()),
+                        Messages.unparsed("conn", connLabel),
                         Messages.unparsed("trust", st != null ? st.trustMode().name() : "UNPINNED"),
                         Messages.unparsed("kid", st != null && !st.pinnedHubKeyId().isEmpty() ? st.pinnedHubKeyId() : "-"),
                         Messages.unparsed("cnt", st != null ? st.cachedEntryCount() : 0),
@@ -345,6 +349,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
 
             String intelLine = cfg.effectiveOfficialIntelEnabled()
                     ? (m.tr("已开启(只读零上传)", "ON (Pull-Only)")
+                            + (cfg.officialIntel().directConnection() ? " | conn=DIRECT(NO_PROXY)" : " | conn=SYSTEM_PROXY")
                             + " | entries=" + (intelSt != null ? intelSt.cachedEntryCount() : 0)
                             + " | trust=" + (intelSt != null ? intelSt.trustMode().name() : "UNPINNED")
                             + " | sync=" + (intelSt != null ? intelSt.lastSyncStatus().name() : "IDLE"))

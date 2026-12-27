@@ -34,6 +34,9 @@ final class OfficialIntelAndPrivacyRegressionTest {
         assertEquals("https://sentinel.yunqimc.cn", cfg.officialIntel().hubUrl());
         assertTrue(cfg.officialIntel().verifySth());
         assertFalse(cfg.officialIntel().allowWithCustomHub());
+        assertFalse(cfg.officialIntel().directConnection(),
+                "official-intel.direct-connection MUST default to false (obey system proxy)");
+        assertFalse(cfg.toOfficialIntelConfig().directConnection());
 
         // Zero secrets, zero invite code, zero default evidence uploads
         assertFalse(cfg.federation().enabled(), "federation.enabled MUST remain false by default");
@@ -70,8 +73,62 @@ final class OfficialIntelAndPrivacyRegressionTest {
         assertEquals("LegacySurvival", loaded.serverName());
         assertFalse(loaded.officialIntel().enabled(),
                 "Legacy v1.0.0 config without official-intel section MUST NOT auto-enable official intel!");
+        assertFalse(loaded.officialIntel().directConnection(),
+                "Legacy config without direct-connection MUST default to false");
         assertFalse(loaded.effectiveOfficialIntelEnabled());
         assertTrue(loaded.isStrictlyOffline(), "Legacy offline config must remain 100% strictly offline");
+    }
+
+    @Test
+    void officialIntelDirectConnectionIsExplicitOptInAndPreservesBackwardCompatibilityAndIsolation() {
+        // 1. Existing v1.1.0 config omitting official-intel.direct-connection still defaults to false
+        YamlConfiguration jarDefaults = loadBundledDefaultConfig();
+        String existingV110Yaml = """
+                language: zh_CN
+                official-intel:
+                  enabled: true
+                  hub-url: "https://sentinel.yunqimc.cn"
+                """;
+        YamlConfiguration existingV110 = YamlConfiguration.loadConfiguration(new StringReader(existingV110Yaml));
+        existingV110.setDefaults(jarDefaults);
+        SentinelConfig withoutDirect = SentinelConfig.load(existingV110);
+        assertTrue(withoutDirect.officialIntel().enabled());
+        assertFalse(withoutDirect.officialIntel().directConnection());
+        assertFalse(withoutDirect.toOfficialIntelConfig().directConnection());
+
+        // 2. Explicit administrator opt-in propagates to OfficialIntelConfig
+        YamlConfiguration optInYaml = loadBundledDefaultConfig();
+        optInYaml.set("official-intel.direct-connection", true);
+        SentinelConfig optInCfg = SentinelConfig.load(optInYaml);
+        assertTrue(optInCfg.officialIntel().directConnection());
+        assertTrue(optInCfg.toOfficialIntelConfig().directConnection());
+
+        // 3. Self-hosted Hub isolation still suppresses official intel even if direct-connection=true
+        optInYaml.set("federation.enabled", true);
+        optInYaml.set("federation.hub-url", "https://hub.my-selfhosted-network.org");
+        optInYaml.set("federation.consent-tier", "TIER_2_VERIFIED_EVIDENCE");
+        SentinelConfig selfHostedWithDirect = SentinelConfig.load(optInYaml);
+        assertFalse(selfHostedWithDirect.effectiveOfficialIntelEnabled());
+        assertFalse(selfHostedWithDirect.toOfficialIntelConfig().enabled());
+        assertTrue(selfHostedWithDirect.toOfficialIntelConfig().directConnection());
+
+        // 4. withFederationJoined() preserves explicit directConnection setting
+        SentinelConfig joinedCustom = optInCfg.withFederationJoined(
+                "https://custom-hub.internal:18080", "HUBPUB", "my-cluster", "MyServer"
+        );
+        assertFalse(joinedCustom.officialIntel().enabled());
+        assertTrue(joinedCustom.officialIntel().directConnection());
+
+        // 5. Backwards-compatible 6-argument OfficialIntelSettings constructor defaults directConnection=false
+        SentinelConfig.OfficialIntelSettings legacy6Arg = new SentinelConfig.OfficialIntelSettings(
+                true,
+                "https://sentinel.yunqimc.cn",
+                "",
+                300,
+                true,
+                false
+        );
+        assertFalse(legacy6Arg.directConnection());
     }
 
     @Test

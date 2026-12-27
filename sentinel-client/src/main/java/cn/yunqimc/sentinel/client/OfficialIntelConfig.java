@@ -12,6 +12,10 @@ import java.util.Locale;
  *   <li>Contains ZERO secrets, ZERO enrollment tokens, and ZERO server identity credentials.</li>
  *   <li>Remote non-loopback endpoints require HTTPS ({@code https://}) to protect TOFU pinning
  *       and transport integrity against plaintext MITM.</li>
+ *   <li>By default ({@code directConnection == false}), {@link OfficialIntelClient} strictly obeys
+ *       JVM/system proxy settings without automatic fallback. Setting {@code directConnection == true}
+ *       applies {@link java.net.http.HttpClient.Builder#NO_PROXY} strictly to that client instance
+ *       without mutating global JVM proxy state, while preserving TLS, signature, and STH checks.</li>
  * </ul>
  */
 public record OfficialIntelConfig(
@@ -22,7 +26,8 @@ public record OfficialIntelConfig(
         int connectTimeoutMs,
         int requestTimeoutMs,
         boolean verifySth,
-        boolean egressAuditEnabled
+        boolean egressAuditEnabled,
+        boolean directConnection
 ) {
     public static final String DEFAULT_OFFICIAL_HUB_URL = "https://sentinel.yunqimc.cn";
     public static final String LEGACY_OFFICIAL_HUB_URL = "https://yunqimc.cn/sentinel";
@@ -31,6 +36,33 @@ public record OfficialIntelConfig(
     public static final int MAX_REFRESH_INTERVAL_SECONDS = 86_400;
     public static final int DEFAULT_CONNECT_TIMEOUT_MS = 3_000;
     public static final int DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
+
+    /**
+     * Backwards-compatible 8-argument constructor (defaults {@code directConnection = false},
+     * strictly obeying JVM/system proxy settings).
+     */
+    public OfficialIntelConfig(
+            boolean enabled,
+            String hubUrl,
+            String pinnedHubPublicKeyBase64,
+            int refreshIntervalSeconds,
+            int connectTimeoutMs,
+            int requestTimeoutMs,
+            boolean verifySth,
+            boolean egressAuditEnabled
+    ) {
+        this(
+                enabled,
+                hubUrl,
+                pinnedHubPublicKeyBase64,
+                refreshIntervalSeconds,
+                connectTimeoutMs,
+                requestTimeoutMs,
+                verifySth,
+                egressAuditEnabled,
+                false
+        );
+    }
 
     public OfficialIntelConfig {
         hubUrl = normalizeHubUrl(hubUrl);
@@ -79,7 +111,8 @@ public record OfficialIntelConfig(
                 DEFAULT_CONNECT_TIMEOUT_MS,
                 DEFAULT_REQUEST_TIMEOUT_MS,
                 true,
-                true
+                true,
+                false
         );
     }
 
@@ -92,7 +125,8 @@ public record OfficialIntelConfig(
                 DEFAULT_CONNECT_TIMEOUT_MS,
                 DEFAULT_REQUEST_TIMEOUT_MS,
                 true,
-                true
+                true,
+                false
         );
     }
 
@@ -147,6 +181,7 @@ public record OfficialIntelConfig(
         private int requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS;
         private boolean verifySth = true;
         private boolean egressAuditEnabled = true;
+        private boolean directConnection = false;
 
         public Builder enabled(boolean enabled) {
             this.enabled = enabled;
@@ -188,6 +223,11 @@ public record OfficialIntelConfig(
             return this;
         }
 
+        public Builder directConnection(boolean directConnection) {
+            this.directConnection = directConnection;
+            return this;
+        }
+
         public OfficialIntelConfig build() {
             return new OfficialIntelConfig(
                     enabled,
@@ -197,7 +237,8 @@ public record OfficialIntelConfig(
                     connectTimeoutMs,
                     requestTimeoutMs,
                     verifySth,
-                    egressAuditEnabled
+                    egressAuditEnabled,
+                    directConnection
             );
         }
     }

@@ -116,6 +116,17 @@ curl -sS "https://sentinel.yunqimc.cn/api/v1/audit/consistency?from=1" | jq '{fi
 curl -sSo /dev/null -w "%{http_code}\n" https://sentinel.yunqimc.cn/api/v1/servers/invite
 ```
 
+### 6. 主服 JVM 存在不可用 `https.proxyHost` 时的显式直连配置（Paper）
+
+若游戏服宿主可直接访问 `https://sentinel.yunqimc.cn/api/v1/intel/feed`（返回 `200`），但 Paper JVM 启动参数配置了不可用的 `-Dhttps.proxyHost`：
+- 默认 `official-intel.direct-connection: false` 会严格遵守 JVM/系统代理，**绝不自动降级**或修改全局代理设置。
+- 管理员可在 `plugins/YunqiSentinel/config.yml` 中显式开启：
+  ```yaml
+  official-intel:
+    direct-connection: true
+  ```
+- 开启后仅令官方只读客户端 `OfficialIntelClient` 的 `HttpClient` 使用 `NO_PROXY`，不改动任何 JVM 全局属性，并完整保留 TLS 校验、Ed25519 验签、RFC 9162 STH 校验与零上传隐私边界。可通过 `/ys intel status` 确认显示 `直连(NO_PROXY)`。
+
 ---
 
 ## English · Minimal Public Route List & Reverse Proxy Guide
@@ -149,3 +160,8 @@ YunqiSentinel `v1.1.0` distributes official risk intelligence via a **pull-only,
 - Recommended production startup: `--public-url https://sentinel.yunqimc.cn` (serves root `/api/v1/*` and `/appeals` -> `/#/appeals`).
 - `yunqisentinel-hub` also mounts `/sentinel/*` compatibility routes by default (plus any custom `--public-url` prefix or `YS_BASE_PATH`), supporting both **prefix-stripping proxies** (`proxy_pass http://127.0.0.1:18080/;`) and **prefix-preserving proxies** (`proxy_pass http://127.0.0.1:18080;`).
 - `v1.1.0` `FederationClient` signs the Hub-relative API path (`/api/v1/...`), while `yunqisentinel-hub` verifies both Hub-relative paths and legacy `v1.0.0` prefixed paths (`/sentinel/api/v1/...`) seamlessly.
+
+### 5. Explicit Direct-Connection Bypass on Paper Servers with Unusable JVM `https.proxyHost`
+
+- By default, `official-intel.direct-connection` is `false` in Paper's `config.yml`, so `OfficialIntelClient` strictly obeys JVM/system proxy settings (`-Dhttps.proxyHost`) with **no automatic fallback**.
+- If a Paper server JVM configures an unavailable proxy while the host can reach `https://sentinel.yunqimc.cn/api/v1/intel/feed` directly (`HTTP 200`), administrators can explicitly set `official-intel.direct-connection: true`. This applies `HttpClient.Builder.NO_PROXY` **only** to `OfficialIntelClient`, never modifies global JVM proxy properties, and preserves full TLS, Ed25519 signature, STH consistency, and zero-upload privacy guarantees.

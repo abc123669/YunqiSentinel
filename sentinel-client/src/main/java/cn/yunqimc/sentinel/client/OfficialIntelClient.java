@@ -19,10 +19,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import javax.net.ssl.SSLContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -163,6 +165,17 @@ public final class OfficialIntelClient implements AutoCloseable {
             SthPinStore sthPinStore,
             Clock clock
     ) {
+        this(config, dataDir, egressLogger, sthPinStore, clock, null);
+    }
+
+    OfficialIntelClient(
+            OfficialIntelConfig config,
+            Path dataDir,
+            EgressTransparencyLogger egressLogger,
+            SthPinStore sthPinStore,
+            Clock clock,
+            SSLContext testSslContext
+    ) {
         this.config = Objects.requireNonNull(config, "config");
         this.dataDir = Objects.requireNonNull(dataDir, "dataDir");
         this.cacheFile = dataDir.resolve(CACHE_FILE_NAME);
@@ -178,12 +191,25 @@ public final class OfficialIntelClient implements AutoCloseable {
         HttpClient.Version version = config.hubUrl().toLowerCase(Locale.ROOT).startsWith("https://")
                 ? HttpClient.Version.HTTP_2
                 : HttpClient.Version.HTTP_1_1;
-        this.httpClient = HttpClient.newBuilder()
+        HttpClient.Builder clientBuilder = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofMillis(config.connectTimeoutMs()))
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .version(version)
-                .executor(this.httpExecutor)
-                .build();
+                .executor(this.httpExecutor);
+        // Only bypass the JVM/system proxy selector when explicitly opted in by the administrator.
+        // Strictly scoped to this HttpClient instance (never mutates global JVM proxy properties,
+        // and never falls back automatically when directConnection is false).
+        if (config.directConnection()) {
+            clientBuilder.proxy(HttpClient.Builder.NO_PROXY);
+        }
+        if (testSslContext != null) {
+            clientBuilder.sslContext(testSslContext);
+        }
+        this.httpClient = clientBuilder.build();
+    }
+
+    Optional<ProxySelector> httpClientProxySelector() {
+        return httpClient.proxy();
     }
 
     public OfficialIntelConfig config() {

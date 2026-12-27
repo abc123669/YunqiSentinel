@@ -12,23 +12,40 @@ import cn.yunqimc.sentinel.crypto.IntelFeedCrypto;
 import cn.yunqimc.sentinel.crypto.MerkleAuditLog;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.ProxySelector;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.KeyStore;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -313,11 +330,338 @@ final class OfficialIntelClientTest {
         OfficialIntelConfig insecureRemote = OfficialIntelConfig.builder()
                 .enabled(true)
                 .hubUrl("http://remote-untrusted.example.com")
+                .directConnection(true)
                 .build();
         assertFalse(insecureRemote.isTransportAllowed());
         try (OfficialIntelClient c = new OfficialIntelClient(insecureRemote, dataDir.resolve("insecure"))) {
             assertEquals(OfficialIntelClient.SyncStatus.VERIFICATION_FAILED, c.syncNow().status());
             assertTrue(c.checkHubHealth().isEmpty());
         }
+    }
+
+    @Test
+    void legacyEightArgConfigDefaultsToSystemProxyAndExplicitDirectConnectionUsesNoProxy(@TempDir Path dataDir) {
+        OfficialIntelConfig legacyCtor = new OfficialIntelConfig(
+                true,
+                OfficialIntelConfig.DEFAULT_OFFICIAL_HUB_URL,
+                "",
+                300,
+                3_000,
+                8_000,
+                true,
+                true
+        );
+        assertFalse(legacyCtor.directConnection(), "Legacy 8-arg constructor must default directConnection=false");
+        assertFalse(OfficialIntelConfig.defaultsEnabled().directConnection());
+        assertFalse(OfficialIntelConfig.disabled().directConnection());
+        assertFalse(OfficialIntelConfig.builder().build().directConnection());
+
+        try (OfficialIntelClient defaultClient = new OfficialIntelClient(legacyCtor, dataDir.resolve("sys-proxy"))) {
+            assertTrue(defaultClient.httpClientProxySelector().isEmpty(),
+                    "Default directConnection=false must leave HttpClient using JVM default ProxySelector");
+        }
+
+        OfficialIntelConfig directCfg = OfficialIntelConfig.builder()
+                .enabled(true)
+                .hubUrl(OfficialIntelConfig.DEFAULT_OFFICIAL_HUB_URL)
+                .directConnection(true)
+                .build();
+        assertTrue(directCfg.directConnection());
+        try (OfficialIntelClient directClient = new OfficialIntelClient(directCfg, dataDir.resolve("no-proxy"))) {
+            ProxySelector selector = directClient.httpClientProxySelector().orElseThrow();
+            assertSame(HttpClient.Builder.NO_PROXY, selector);
+            assertEquals(List.of(Proxy.NO_PROXY),
+                    selector.select(URI.create("https://sentinel.yunqimc.cn/api/v1/intel/feed")));
+        }
+    }
+
+    @Test
+    void brokenJvmHttpsProxyFailsByDefaultWithoutAutoFallbackAndSucceedsOnlyWithExplicitDirectConnection(@TempDir Path tempDir) throws Exception {
+        SSLContext testSsl = createLocalhostTlsContext(tempDir.resolve("test-https.p12"));
+        AtomicInteger httpsTargetHits = new AtomicInteger(0);
+        List<String> httpsRequests = new CopyOnWriteArrayList<>();
+        List<Headers> httpsHeaders = new CopyOnWriteArrayList<>();
+
+        HttpsServer httpsFeedServer = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        httpsFeedServer.setHttpsConfigurator(new HttpsConfigurator(testSsl));
+        httpsFeedServer.createContext("/api/v1/", ex -> {
+            httpsTargetHits.incrementAndGet();
+            httpsRequests.add(ex.getRequestMethod() + " " + ex.getRequestURI());
+            httpsHeaders.add(ex.getRequestHeaders());
+
+            String path = ex.getRequestURI().getPath();
+            long now = Instant.now().getEpochSecond();
+            if ("GET".equals(ex.getRequestMethod()) && "/api/v1/health".equals(path)) {
+                byte[] body = SentinelGson.compact().toJson(Map.of(
+                        "status", "ok",
+                        "hubName", "YunqiSentinel Official Hub",
+                        "hubKeyId", hubKeyId,
+                        "treeSize", auditLog.treeSize()
+                )).getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, body.length);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write(body);
+                }
+                return;
+            }
+            if ("GET".equals(ex.getRequestMethod()) && "/api/v1/intel/feed".equals(path)) {
+                KeyPair signer = signWithAttackerKey.get() ? attackerKp : hubKp;
+                String signerKeyId = Ed25519KeyManager.deriveKeyId(signer.getPublic(), "hub");
+                SignedIntelFeed feed = IntelFeedCrypto.signFeed(
+                        signer.getPrivate(), signer.getPublic(),
+                        HUB_ORIGIN, signerKeyId, "YunqiSentinel Official Hub",
+                        now, now + 86_400L,
+                        auditLog.treeSize(), auditLog.rootHashHex(),
+                        activeEntries.get()
+                );
+                byte[] body = SentinelGson.compact().toJson(feed).getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, body.length);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write(body);
+                }
+                return;
+            }
+            if ("GET".equals(ex.getRequestMethod()) && "/api/v1/audit/sth".equals(path)) {
+                SignedTreeHead sth = auditLog.issueSignedTreeHead(HUB_ORIGIN, hubKp.getPrivate(), now);
+                byte[] body = SentinelGson.compact().toJson(sth).getBytes(StandardCharsets.UTF_8);
+                ex.getResponseHeaders().add("Content-Type", "application/json");
+                ex.sendResponseHeaders(200, body.length);
+                try (OutputStream os = ex.getResponseBody()) {
+                    os.write(body);
+                }
+                return;
+            }
+            ex.sendResponseHeaders(404, -1);
+            ex.close();
+        });
+        httpsFeedServer.start();
+        String httpsHubUrl = "https://127.0.0.1:" + httpsFeedServer.getAddress().getPort();
+
+        // Broken local proxy listener that rejects every CONNECT with 502 and counts hits
+        AtomicInteger brokenProxyHits = new AtomicInteger(0);
+        AtomicBoolean proxyRunning = new AtomicBoolean(true);
+        ServerSocket brokenProxySocket = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
+        int brokenProxyPort = brokenProxySocket.getLocalPort();
+        Thread proxyAcceptThread = Thread.ofVirtual().name("ys-test-broken-proxy").start(() -> {
+            while (proxyRunning.get()) {
+                try (Socket client = brokenProxySocket.accept()) {
+                    brokenProxyHits.incrementAndGet();
+                    OutputStream out = client.getOutputStream();
+                    out.write("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+                            .getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                } catch (IOException ignored) {
+                    if (!proxyRunning.get()) {
+                        break;
+                    }
+                }
+            }
+        });
+
+        String prevHttpsHost = System.getProperty("https.proxyHost");
+        String prevHttpsPort = System.getProperty("https.proxyPort");
+        ProxySelector originalDefaultSelector = ProxySelector.getDefault();
+
+        try {
+            // Part A: Verify real JVM -Dhttps.proxyHost / -Dhttps.proxyPort with DefaultProxySelector
+            // routes remote official HTTPS host through the broken proxy when directConnection=false.
+            System.setProperty("https.proxyHost", "127.0.0.1");
+            System.setProperty("https.proxyPort", String.valueOf(brokenProxyPort));
+
+            List<Proxy> jvmSelected = ProxySelector.getDefault()
+                    .select(URI.create("https://sentinel.yunqimc.cn/api/v1/intel/feed"));
+            assertFalse(jvmSelected.isEmpty());
+            assertEquals(Proxy.Type.HTTP, jvmSelected.get(0).type(),
+                    "Test precondition: JVM DefaultProxySelector must select configured https.proxyHost");
+
+            OfficialIntelConfig remoteDefaultProxyCfg = OfficialIntelConfig.builder()
+                    .enabled(true)
+                    .hubUrl("https://sentinel.yunqimc.cn")
+                    .connectTimeoutMs(2_000)
+                    .requestTimeoutMs(3_000)
+                    .verifySth(true)
+                    .egressAuditEnabled(true)
+                    .directConnection(false)
+                    .build();
+            Path jvmProxyDir = tempDir.resolve("jvm-https-proxy-node");
+            try (OfficialIntelClient jvmProxyClient = new OfficialIntelClient(remoteDefaultProxyCfg, jvmProxyDir)) {
+                OfficialIntelClient.SyncResult res = jvmProxyClient.syncNow();
+                assertEquals(OfficialIntelClient.SyncStatus.OFFLINE_OR_ERROR, res.status(),
+                        "Default directConnection=false must obey JVM https.proxyHost and fail when proxy is broken");
+                assertTrue(brokenProxyHits.get() >= 1,
+                        "Default client must send CONNECT to configured JVM https.proxyHost");
+            }
+
+            // Part B: Install a default ProxySelector pointing all requests (including local loopback HTTPS
+            // target) to the broken proxy, simulating a host whose default proxy is unusable while direct
+            // HTTPS connection to the official feed returns 200.
+            brokenProxyHits.set(0);
+            ProxySelector brokenDefaultSelector = ProxySelector.of(new InetSocketAddress("127.0.0.1", brokenProxyPort));
+            ProxySelector.setDefault(brokenDefaultSelector);
+
+            // 1. Default directConnection=false MUST obey default ProxySelector and MUST NOT auto-fallback
+            OfficialIntelConfig defaultProxyCfg = OfficialIntelConfig.builder()
+                    .enabled(true)
+                    .hubUrl(httpsHubUrl)
+                    .connectTimeoutMs(2_000)
+                    .requestTimeoutMs(3_000)
+                    .verifySth(true)
+                    .egressAuditEnabled(true)
+                    .directConnection(false)
+                    .build();
+            Path defaultDir = tempDir.resolve("default-proxy-node");
+            try (OfficialIntelClient defaultClient = new OfficialIntelClient(
+                    defaultProxyCfg,
+                    defaultDir,
+                    new EgressTransparencyLogger(defaultDir, true),
+                    new SthPinStore(defaultDir, OfficialIntelClient.STH_PIN_FILE_NAME),
+                    Clock.systemUTC(),
+                    testSsl
+            )) {
+                OfficialIntelClient.SyncResult res = defaultClient.syncNow();
+                assertEquals(OfficialIntelClient.SyncStatus.OFFLINE_OR_ERROR, res.status(),
+                        "Default directConnection=false must fail via broken proxy without auto-fallback");
+                assertTrue(brokenProxyHits.get() >= 1, "Default client must have attempted the default proxy");
+                assertEquals(0, httpsTargetHits.get(), "Default client must NEVER auto-fallback to direct connection");
+                assertTrue(defaultClient.checkHubHealth().isEmpty());
+            }
+
+            // 2. Explicit directConnection=true MUST bypass broken proxy via NO_PROXY
+            //    while preserving TLS, Ed25519 signature verification, STH verification, and zero-upload privacy
+            brokenProxyHits.set(0);
+            httpsTargetHits.set(0);
+            httpsRequests.clear();
+            httpsHeaders.clear();
+
+            OfficialIntelConfig directCfg = OfficialIntelConfig.builder()
+                    .enabled(true)
+                    .hubUrl(httpsHubUrl)
+                    .connectTimeoutMs(2_000)
+                    .requestTimeoutMs(3_000)
+                    .verifySth(true)
+                    .egressAuditEnabled(true)
+                    .directConnection(true)
+                    .build();
+            Path directDir = tempDir.resolve("direct-node");
+            try (OfficialIntelClient directClient = new OfficialIntelClient(
+                    directCfg,
+                    directDir,
+                    new EgressTransparencyLogger(directDir, true),
+                    new SthPinStore(directDir, OfficialIntelClient.STH_PIN_FILE_NAME),
+                    Clock.systemUTC(),
+                    testSsl
+            )) {
+                OfficialIntelClient.SyncResult res = directClient.syncNow();
+                assertEquals(OfficialIntelClient.SyncStatus.UPDATED, res.status(), res.message());
+                assertEquals(1, res.entryCount());
+                assertEquals(hubKeyId, res.hubKeyId());
+                assertEquals(OfficialIntelClient.TrustMode.TOFU_PINNED, directClient.trustMode());
+                assertEquals(0, brokenProxyHits.get(), "directConnection=true must bypass broken proxy");
+                assertTrue(httpsTargetHits.get() >= 2, "directConnection=true must reach HTTPS feed and STH directly");
+                assertTrue(directClient.checkHubHealth().isPresent());
+
+                // Privacy boundaries remain intact
+                for (String req : httpsRequests) {
+                    assertTrue(req.startsWith("GET /api/v1/"), "Only anonymous GET requests allowed: " + req);
+                    assertFalse(req.contains("069a79f4-44e9-4726-a5be-fca90e38aaf5"));
+                }
+                for (Headers hdrs : httpsHeaders) {
+                    assertNull(hdrs.getFirst("X-YS-KeyId"));
+                    assertNull(hdrs.getFirst("X-YS-Signature"));
+                    assertNull(hdrs.getFirst("Authorization"));
+                }
+
+                // Ed25519 signature verification remains strictly enforced
+                signWithAttackerKey.set(true);
+                OfficialIntelClient.SyncResult forged = directClient.syncNow();
+                assertEquals(OfficialIntelClient.SyncStatus.VERIFICATION_FAILED, forged.status());
+                signWithAttackerKey.set(false);
+            }
+
+            // 3. Global JVM proxy state MUST remain completely untouched (zero global mutation)
+            assertEquals("127.0.0.1", System.getProperty("https.proxyHost"));
+            assertEquals(String.valueOf(brokenProxyPort), System.getProperty("https.proxyPort"));
+            assertSame(brokenDefaultSelector, ProxySelector.getDefault());
+
+            // Another default client created afterwards in the same JVM still obeys the broken system proxy
+            brokenProxyHits.set(0);
+            int targetHitsBefore = httpsTargetHits.get();
+            Path afterDir = tempDir.resolve("after-default-node");
+            try (OfficialIntelClient afterDefaultClient = new OfficialIntelClient(
+                    defaultProxyCfg,
+                    afterDir,
+                    new EgressTransparencyLogger(afterDir, true),
+                    new SthPinStore(afterDir, OfficialIntelClient.STH_PIN_FILE_NAME),
+                    Clock.systemUTC(),
+                    testSsl
+            )) {
+                OfficialIntelClient.SyncResult res = afterDefaultClient.syncNow();
+                assertEquals(OfficialIntelClient.SyncStatus.OFFLINE_OR_ERROR, res.status());
+                assertTrue(brokenProxyHits.get() >= 1);
+                assertEquals(targetHitsBefore, httpsTargetHits.get());
+            }
+
+            // 4. Default JVM TLS trust validation MUST remain enforced when directConnection=true
+            //    (public constructor uses standard JVM SSLContext and rejects untrusted self-signed cert)
+            Path untrustedTlsDir = tempDir.resolve("untrusted-tls-node");
+            try (OfficialIntelClient standardTlsDirectClient = new OfficialIntelClient(directCfg, untrustedTlsDir)) {
+                OfficialIntelClient.SyncResult tlsFail = standardTlsDirectClient.syncNow();
+                assertEquals(OfficialIntelClient.SyncStatus.OFFLINE_OR_ERROR, tlsFail.status(),
+                        "directConnection=true must still reject untrusted TLS certificates");
+            }
+        } finally {
+            signWithAttackerKey.set(false);
+            ProxySelector.setDefault(originalDefaultSelector);
+            restoreSystemProperty("https.proxyHost", prevHttpsHost);
+            restoreSystemProperty("https.proxyPort", prevHttpsPort);
+            proxyRunning.set(false);
+            brokenProxySocket.close();
+            proxyAcceptThread.join(2_000L);
+            httpsFeedServer.stop(0);
+        }
+    }
+
+    private static void restoreSystemProperty(String key, String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(key);
+        } else {
+            System.setProperty(key, previousValue);
+        }
+    }
+
+    private static SSLContext createLocalhostTlsContext(Path keystorePath) throws Exception {
+        String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
+        char[] password = "changeit".toCharArray();
+        Process proc = new ProcessBuilder(
+                keytool,
+                "-genkeypair",
+                "-alias", "localhost-test",
+                "-keyalg", "RSA",
+                "-keysize", "2048",
+                "-dname", "CN=127.0.0.1",
+                "-ext", "SAN=IP:127.0.0.1,DNS:localhost",
+                "-validity", "1",
+                "-storetype", "PKCS12",
+                "-keystore", keystorePath.toString(),
+                "-storepass", new String(password)
+        ).redirectErrorStream(true).start();
+        String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        int exit = proc.waitFor();
+        assertEquals(0, exit, "keytool failed: " + output);
+
+        KeyStore ks = KeyStore.getInstance("PKCS12");
+        try (InputStream in = Files.newInputStream(keystorePath)) {
+            ks.load(in, password);
+        }
+        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        kmf.init(ks, password);
+        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        tmf.init(ks);
+
+        SSLContext ctx = SSLContext.getInstance("TLS");
+        ctx.init(kmf.getKeyManagers(), tmf.getTrustManagers(), null);
+        return ctx;
     }
 }

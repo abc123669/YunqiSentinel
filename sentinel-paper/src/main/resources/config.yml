@@ -36,6 +36,16 @@ official-intel:
   refresh-interval-seconds: 300
   verify-sth: true
   allow-with-custom-hub: false
+  # Optional explicit direct-connection bypass for the pull-only official intel HttpClient.
+  # Default false: strictly obeys JVM/system proxy settings (e.g. -Dhttps.proxyHost) with NO auto-fallback.
+  # Set true ONLY if your server JVM configures an unavailable proxy while the host can reach the official
+  # HTTPS feed directly; applies ONLY to OfficialIntelClient (NO_PROXY), never mutates global JVM proxy
+  # properties, and preserves full TLS, Ed25519 signature, STH verification, and zero-upload privacy.
+  # 可选显式直连开关（仅作用于官方只读情报客户端 HttpClient）：
+  # - 默认 false：严格遵守当前 JVM / 系统代理配置（如 -Dhttps.proxyHost），代理不可用时绝不自动降级直连。
+  # - 仅当主服 JVM 配置了不可用代理、但宿主机可直连官方 HTTPS 情报源时，由管理员显式设为 true 以使用 NO_PROXY；
+  #   绝不修改全局 JVM 代理属性，并完整保留 TLS 校验、Ed25519 验签、STH 防分叉校验与零上传隐私边界。
+  direct-connection: false
 
 # ------------------------------------------------------------------------------
 # Federation / 联邦联防与证据上报配置（默认关闭，须服主明确同意后启用）

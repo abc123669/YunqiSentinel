@@ -50,8 +50,32 @@ public record SentinelConfig(
             String pinnedHubPublicKeyBase64,
             int refreshIntervalSeconds,
             boolean verifySth,
-            boolean allowWithCustomHub
+            boolean allowWithCustomHub,
+            boolean directConnection
     ) {
+        /**
+         * Backwards-compatible 6-argument constructor (defaults {@code directConnection = false},
+         * strictly obeying JVM/system proxy settings).
+         */
+        public OfficialIntelSettings(
+                boolean enabled,
+                String hubUrl,
+                String pinnedHubPublicKeyBase64,
+                int refreshIntervalSeconds,
+                boolean verifySth,
+                boolean allowWithCustomHub
+        ) {
+            this(
+                    enabled,
+                    hubUrl,
+                    pinnedHubPublicKeyBase64,
+                    refreshIntervalSeconds,
+                    verifySth,
+                    allowWithCustomHub,
+                    false
+            );
+        }
+
         public OfficialIntelSettings {
             hubUrl = OfficialIntelConfig.normalizeHubUrl(hubUrl);
             pinnedHubPublicKeyBase64 = (pinnedHubPublicKeyBase64 == null) ? "" : pinnedHubPublicKeyBase64.trim();
@@ -67,6 +91,7 @@ public record SentinelConfig(
                     "",
                     OfficialIntelConfig.DEFAULT_REFRESH_INTERVAL_SECONDS,
                     true,
+                    false,
                     false
             );
         }
@@ -189,6 +214,7 @@ public record SentinelConfig(
                 .refreshIntervalSeconds(officialIntel.refreshIntervalSeconds())
                 .verifySth(officialIntel.verifySth())
                 .egressAuditEnabled(federation.egressAuditEnabled())
+                .directConnection(officialIntel.directConnection())
                 .build();
     }
 
@@ -220,7 +246,9 @@ public record SentinelConfig(
                         OfficialIntelConfig.MIN_REFRESH_INTERVAL_SECONDS, OfficialIntelConfig.MAX_REFRESH_INTERVAL_SECONDS),
                 cfg.getBoolean("official-intel.verify-sth", true),
                 cfg.isSet("official-intel.allow-with-custom-hub")
-                        && cfg.getBoolean("official-intel.allow-with-custom-hub", false)
+                        && cfg.getBoolean("official-intel.allow-with-custom-hub", false),
+                cfg.isSet("official-intel.direct-connection")
+                        && cfg.getBoolean("official-intel.direct-connection", false)
         );
 
         FederationSettings fed = new FederationSettings(
@@ -356,7 +384,8 @@ public record SentinelConfig(
                         this.officialIntel.pinnedHubPublicKeyBase64(),
                         this.officialIntel.refreshIntervalSeconds(),
                         this.officialIntel.verifySth(),
-                        false
+                        false,
+                        this.officialIntel.directConnection()
                 )
                 : this.officialIntel;
         return new SentinelConfig(

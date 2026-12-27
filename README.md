@@ -131,6 +131,7 @@
    - **首次告知 & 随时可控**：首次启动及管理员首次入服会给出明确隐私告知，所有出站 `GET` 记入 `egress-audit.jsonl`；随时可执行 `/ys intel off` 或将 `official-intel.enabled` 设为 `false` 彻底关闭。
    - **证据上报须明确同意**：`federation.enabled` 默认 `false`、`consent-tier` 默认 `TIER_0_LOCAL_ONLY`，绝不默认上报任何证据；仅在服主显式执行 `/ys join` 或 `/ys wizard tier TIER_2_VERIFIED_EVIDENCE confirm` 后才会启用上报。
    - **旧配置与自建严格保护**：从 `v1.0.0` 升级且旧 `config.yml` 不含 `official-intel` 时默认保持关闭；已接入自建 Hub 的服务器自动停用官方情报、**绝不回连官方**；关闭全部联网选项后 **100% 离线**，断网期间自动命中本地签名缓存且快速失败退避、**绝不拖服**。
+   - **JVM 代理环境显式直连开关**：Paper `config.yml` 提供 `official-intel.direct-connection`（默认 `false`，严格遵守 JVM/系统代理如 `-Dhttps.proxyHost` 且绝不自动降级）；若主服 JVM 配置了不可用代理而宿主机可直连官方 HTTPS 情报源，管理员可手动将其设为 `true`，仅令官方只读 `OfficialIntelClient` 的 `HttpClient` 使用 `NO_PROXY`，不改动全局代理属性并完整保留 TLS、Ed25519 验签、STH 校验与零上传边界。
 3. 在游戏内或控制台执行 `/ys doctor` 或 `/ys intel status`，一行验证取证引擎、官方签名情报、IP 库规模与节点指纹。
 
 ### 2. 可选：自托管联邦 Hub（Rust 超轻量 8.9 MiB 原生版 / Java 单 JAR 版）

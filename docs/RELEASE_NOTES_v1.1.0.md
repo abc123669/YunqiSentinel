@@ -25,6 +25,7 @@
   - 接入任何自建联邦 Hub 时自动关闭官方情报，绝不回连 `sentinel.yunqimc.cn` / `yunqimc.cn`。
   - 关闭 `official-intel`、`federation`、`ipdb.auto-refresh`、`update-checker` 后 **0 外发请求**。
   - 已验签情报原子落盘缓存（`official-intel-cache.json`），断网或重连失败时快速失败并指数退避，零主线程卡顿。
+  - Paper 新增 `official-intel.direct-connection` 显式配置（默认 `false` 严格遵守 JVM/系统代理、不自动降级；仅管理员显式设为 `true` 时为官方只读客户端 `HttpClient` 使用 `NO_PROXY`，绝不修改全局代理属性，完整保留 TLS、Ed25519 验签、STH 校验与零上传边界）。
 - **Rust 原生联邦 Hub 与根域名 / `/sentinel` 旧路径端到端兼容**：
   - 原生 Rust Hub（`8.0 MiB` 单文件、内置 React 19 WebUI、空载仅 **`8.9 MiB` RSS**，较 Java 默认降 **16.7×**）默认推荐 `--public-url https://sentinel.yunqimc.cn` 根地址部署，并内置 `/sentinel/*` 旧路径兼容路由与签名校验（兼容反代去前缀与保留前缀两种模式），同时修复 `FederationClient` 在路径前缀反代下的 Ed25519 请求签名路径。
   - 仅需在 Nginx 放行 **4 条只读 `GET` 接口** 即可对外提供官方签名情报（详见 [docs/PUBLIC_ROUTES.md](PUBLIC_ROUTES.md)）。
@@ -33,8 +34,8 @@
 
 | 产物文件名 | 体积 | 适用场景 |
 | :--- | :--- | :--- |
-| `YunqiSentinel-Paper-1.1.0.jar` | `20.6 MiB` (`21,551,863 B`) | Paper `1.21.1–1.21.11` / Purpur / Folia 游戏服插件（开箱即用） |
-| `YunqiSentinel-Velocity-1.1.0.jar` | `417 KiB` (`426,644 B`) | Velocity `3.4+` 代理边缘防护插件（开箱即用） |
+| `YunqiSentinel-Paper-1.1.0.jar` | `20.6 MiB` (`21,553,357 B`) | Paper `1.21.1–1.21.11` / Purpur / Folia 游戏服插件（开箱即用） |
+| `YunqiSentinel-Velocity-1.1.0.jar` | `417 KiB` (`427,193 B`) | Velocity `3.4+` 代理边缘防护插件（开箱即用） |
 | `yunqisentinel-hub-1.1.0-linux-x86_64` | `7.98 MiB` (`8,364,520 B`) | Rust 原生超轻量联邦 Hub（Linux x86_64，推荐 1GB VPS，内置 WebUI） |
 | `YunqiSentinel-Hub-1.1.0.jar` | `21.5 MiB` (`22,531,019 B`) | Java 跨平台单 JAR 联邦 Hub（内置 WebUI，与 Rust Hub 数据目录 100% 互通） |
 | `SHA256SUMS.txt` | `392 B` | 全部 4 个可发布产物的 SHA-256 校验清单 |
@@ -56,6 +57,7 @@
   - Legacy `v1.0.0` configs missing `official-intel` preserve `enabled: false`.
   - Self-hosted federation deployments automatically disable official intel (never phone home).
   - Disabling all network switches guarantees zero outbound requests; verified disk cache + tight timeouts + exponential backoff prevent server lag during outages.
+  - Paper adds explicit `official-intel.direct-connection` (default `false`, strictly obeying JVM/system proxies with no auto-fallback; only when explicitly enabled by an administrator does `OfficialIntelClient` use `HttpClient.Builder.NO_PROXY` without mutating global JVM proxy state, keeping TLS, Ed25519, STH, and privacy boundaries intact).
 - **Rust Standalone Hub & Root Domain + Legacy `/sentinel` Path Parity**:
   - Native Rust Hub (`7.98 MiB`, `~8.9 MiB` idle RSS, `106 ms` startup) serves root `--public-url https://sentinel.yunqimc.cn` cleanly while keeping built-in `/sentinel/*` legacy path compatibility under both prefix-stripping and prefix-preserving proxies, and `FederationClient` now signs Hub-relative `/api/v1/...` paths cleanly.
   - Only **4 read-only `GET` endpoints** are required on the public reverse proxy (see [docs/PUBLIC_ROUTES.md](PUBLIC_ROUTES.md)).
@@ -64,8 +66,8 @@
 
 | Artifact | Size | Target |
 | :--- | :--- | :--- |
-| `YunqiSentinel-Paper-1.1.0.jar` | `20.6 MiB` (`21,551,863 B`) | Paper `1.21.1–1.21.11` / Purpur / Folia plugin |
-| `YunqiSentinel-Velocity-1.1.0.jar` | `417 KiB` (`426,644 B`) | Velocity `3.4+` edge proxy plugin |
+| `YunqiSentinel-Paper-1.1.0.jar` | `20.6 MiB` (`21,553,357 B`) | Paper `1.21.1–1.21.11` / Purpur / Folia plugin |
+| `YunqiSentinel-Velocity-1.1.0.jar` | `417 KiB` (`427,193 B`) | Velocity `3.4+` edge proxy plugin |
 | `yunqisentinel-hub-1.1.0-linux-x86_64` | `7.98 MiB` (`8,364,520 B`) | Rust standalone Hub (Linux x86_64, embedded WebUI) |
 | `YunqiSentinel-Hub-1.1.0.jar` | `21.5 MiB` (`22,531,019 B`) | Java cross-platform standalone Hub (embedded WebUI) |
 | `SHA256SUMS.txt` | `392 B` | SHA-256 verification manifest |

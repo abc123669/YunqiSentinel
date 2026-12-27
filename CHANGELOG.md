@@ -30,6 +30,7 @@ Out-of-the-box **Officially Signed Risk Intelligence (Pull-Only, Zero-Upload)** 
   - One-time bilingual first-run privacy notice in console and to the first joining owner/admin (persisted across restarts).
   - Explicit owner confirmation (`confirm`) required when enabling `TIER_2` / `TIER_3` evidence upload via `/ys wizard tier`.
   - New admin commands `/ys intel <status|refresh|on|off|reset-pin>` (Paper) and `/ysproxy intel <status|refresh|on|off|reset-pin>` (Velocity), plus `updateCheckerEnabled` switch in `VelocityConfig` for 100% strictly offline mode.
+  - Paper adds explicit `official-intel.direct-connection` opt-in setting (default `false`, strictly obeying JVM/system proxy settings without auto-fallback; when explicitly enabled by an administrator, scopes `HttpClient.Builder.NO_PROXY` strictly to `OfficialIntelClient` without mutating global JVM proxy state, preserving TLS, Ed25519 signature, STH verification, and all privacy boundaries, with full backward-compatible config constructors).
   - **Legacy Config Preservation & Self-Hosted Isolation**: Existing `v1.0.0` `config.yml` and `velocity-config.json` files omitting `official-intel` strictly keep it disabled (`false`); servers joined to custom/self-hosted Hubs automatically disable official intel and never phone home.
 - **Rust Standalone Hub (`sentinel-hub-rs`) & Minimal Public Route Guide**:
   - Ultra-lightweight Rust Hub binary (`7.98 MiB`, `~8.9 MiB` idle VmRSS, `106 ms` startup) with 100% wire/crypto/schema/WebUI/data-dir parity.
