@@ -8,6 +8,10 @@ out/
 hs_err_pid*
 replay_pid*
 
+# Rust
+target/
+**/target/
+
 # Node / WebUI
 node_modules/
 **/node_modules/

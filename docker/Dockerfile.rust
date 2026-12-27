@@ -1,0 +1,76 @@
+# syntax=docker/dockerfile:1.7
+# ==============================================================================
+# YunqiSentinel Federation Hub (Rust) — Multi-Stage Production Dockerfile
+# Optimized for 1GB RAM small VPS co-hosted with website/reverse proxy.
+# Stage 1: Node 24 + pnpm 10 builds embedded React/TS/Vite WebUI (webui/dist)
+# Stage 2: Rust builds stripped release binary embedding webui/dist
+# Stage 3: Minimal debian:bookworm-slim non-root runtime image (~10 MiB RSS)
+# ==============================================================================
+
+FROM node:24-alpine AS webui-builder
+WORKDIR /workspace/webui
+RUN corepack enable && corepack prepare pnpm@10 --activate
+COPY webui/package.json webui/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY webui/ ./
+RUN pnpm build
+
+FROM rust:1.88-bookworm AS rust-builder
+WORKDIR /workspace
+COPY sentinel-ipdb/src/main/resources/ipdb/seed-ranges.txt ./sentinel-ipdb/src/main/resources/ipdb/seed-ranges.txt
+COPY --from=webui-builder /workspace/webui/dist ./webui/dist
+COPY sentinel-hub-rs/Cargo.toml sentinel-hub-rs/Cargo.lock ./sentinel-hub-rs/
+COPY sentinel-hub-rs/src ./sentinel-hub-rs/src
+RUN cargo build --release --manifest-path sentinel-hub-rs/Cargo.toml \
+    && cp sentinel-hub-rs/target/release/yunqisentinel-hub /usr/local/bin/yunqisentinel-hub
+
+FROM debian:bookworm-slim AS runtime
+
+LABEL org.opencontainers.image.title="YunqiSentinel Federation Hub (Rust)" \
+      org.opencontainers.image.description="Ultra-low-memory Rust standalone Federation Hub for YunqiSentinel" \
+      org.opencontainers.image.source="https://github.com/abc123669/YunqiSentinel" \
+      org.opencontainers.image.licenses="MPL-2.0"
+
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates tzdata \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 sentinel \
+    && useradd --system --uid 10001 --gid sentinel --home-dir /app --shell /usr/sbin/nologin sentinel \
+    && mkdir -p /app /data \
+    && chown -R sentinel:sentinel /app /data \
+    && chmod 0750 /data
+
+WORKDIR /app
+COPY --from=rust-builder --chown=sentinel:sentinel /usr/local/bin/yunqisentinel-hub /app/yunqisentinel-hub
+
+RUN cat <<'EOF' > /app/docker-entrypoint.sh
+#!/bin/sh
+set -eu
+
+DATA_DIR="${YS_DATA_DIR:-/data}"
+mkdir -p "${DATA_DIR}"
+
+PROPS_FILE="${DATA_DIR}/hub.properties"
+if [ ! -f "${PROPS_FILE}" ]; then
+    cat <<'PROPS' > "${PROPS_FILE}"
+# YunqiSentinel Federation Hub (Rust) — Container Configuration
+# Leave keys unset here to inherit YS_* container environment variables.
+PROPS
+fi
+
+exec /app/yunqisentinel-hub --data-dir "${DATA_DIR}" "$@"
+EOF
+RUN chmod 0755 /app/docker-entrypoint.sh && chown sentinel:sentinel /app/docker-entrypoint.sh
+
+ENV YS_DATA_DIR="/data" \
+    YS_HUB_HOST="0.0.0.0" \
+    YS_HUB_PORT="18080" \
+    YS_WORKERS="2"
+
+VOLUME ["/data"]
+EXPOSE 18080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -fsS "http://127.0.0.1:${YS_HUB_PORT:-18080}/api/v1/health" > /dev/null || exit 1
+
+USER sentinel
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

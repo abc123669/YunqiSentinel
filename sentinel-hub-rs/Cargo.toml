@@ -1,0 +1,42 @@
+[package]
+name = "yunqisentinel-hub"
+version = "1.0.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Ultra-lightweight Rust standalone Federation Hub for YunqiSentinel"
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+bytes = "1"
+flate2 = "1"
+futures-util = "0.3"
+hex = "0.4"
+libc = "0.2"
+md-5 = "0.10"
+mime_guess = "2"
+parking_lot = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "stream"] }
+ring = "0.17"
+rust-embed = "8"
+ryu = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "sqlite", "postgres"] }
+subtle = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "rt", "net", "signal", "sync", "time", "macros", "fs", "io-util"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "v3"] }
+zeroize = "1"
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "stream", "json"] }
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
