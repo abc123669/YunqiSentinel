@@ -3,22 +3,11 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
-  Database,
-  FileWarning,
-  Globe,
   RefreshCw,
-  Scale,
-  Server,
   ShieldCheck,
   Terminal,
 } from 'lucide-react';
 import { sentinelApi, type SseStatus } from '../api/client';
-import {
-  EvidenceTierBadge,
-  PrivilegedTargetBadge,
-  ReportStatusBadge,
-  SeverityBadge,
-} from '../components/StatusBadges';
 import { useI18n } from '../i18n/I18nContext';
 import type {
   FederationReport,
@@ -51,6 +40,13 @@ interface OverviewViewProps {
   onRefreshHealth: () => void;
   onNavigate: (view: ViewId, opts?: { reportId?: string; openEnroll?: boolean }) => void;
 }
+
+const SEVERITY_DOT_CLASS: Record<Severity, string> = {
+  CRITICAL: 'docket-dot--l5',
+  SEVERE: 'docket-dot--l4',
+  MODERATE: 'docket-dot--l2',
+  MINOR: 'docket-dot--l1',
+};
 
 export function OverviewView({
   health,
@@ -114,29 +110,64 @@ export function OverviewView({
       .slice(0, 8);
   }, [reports]);
 
-  const totalReports = Math.max(reports.length, 1);
+  const totalReports = reports.length;
+  const escalatedCount = reports.filter((r) => r.status === 'ESCALATED_STEWARD').length;
+  const confirmedCount = reports.filter((r) => r.status === 'CONFIRMED').length;
+  const overturnedCount = reports.filter((r) => r.status === 'OVERTURNED').length;
 
   const formatEventSummary = (evt: LiveSecurityEvent): string => {
     const p = evt.payload;
     const parts: string[] = [];
-    if (typeof p.reportId === 'string') parts.push(shortHash(p.reportId, 12, 0));
-    if (typeof p.serverName === 'string') parts.push(p.serverName);
     if (typeof p.targetName === 'string') parts.push(p.targetName);
+    if (typeof p.serverName === 'string') parts.push(p.serverName);
     if (typeof p.category === 'string') parts.push(p.category);
     if (typeof p.decision === 'string') parts.push(p.decision);
     if (typeof p.action === 'string') parts.push(p.action);
+    if (typeof p.reportId === 'string') parts.push(shortHash(p.reportId, 10, 0));
     if (typeof p.description === 'string') parts.push(p.description);
     if (typeof p.reason === 'string') parts.push(p.reason);
-    return parts.length > 0 ? parts.join(' · ') : JSON.stringify(p).slice(0, 110);
+    return parts.length > 0 ? parts.join(' · ') : JSON.stringify(p).slice(0, 96);
   };
 
-  const eventChipTone = (type: string): string => {
-    if (type === 'ANOMALY_ALERT' || type === 'PUNISHMENT_SYNCED') return 'chip--l4';
-    if (type === 'REPORT_CREATED') return 'chip--l2';
-    if (type === 'APPEAL_UPDATED') return 'chip--l3';
-    if (type === 'SERVER_REGISTERED' || type === 'REVIEW_VOTED') return 'chip--accent';
-    return 'chip--l1';
+  const timelineDotTone = (type: string): string => {
+    if (type === 'ANOMALY_ALERT' || type === 'PUNISHMENT_SYNCED') return 'timeline-dot--l4';
+    if (type === 'REPORT_CREATED') return 'timeline-dot--l2';
+    if (type === 'APPEAL_UPDATED') return 'timeline-dot--l3';
+    if (type === 'SERVER_REGISTERED' || type === 'REVIEW_VOTED') return 'timeline-dot--accent';
+    return 'timeline-dot--l1';
   };
+
+  const severityRows: {
+    key: Severity;
+    segClass: string;
+    dotClass: string;
+    count: number;
+  }[] = [
+    {
+      key: 'CRITICAL',
+      segClass: 'segmented-bar-seg--critical',
+      dotClass: 'docket-dot--l5',
+      count: severityCounts.CRITICAL,
+    },
+    {
+      key: 'SEVERE',
+      segClass: 'segmented-bar-seg--severe',
+      dotClass: 'docket-dot--l4',
+      count: severityCounts.SEVERE,
+    },
+    {
+      key: 'MODERATE',
+      segClass: 'segmented-bar-seg--moderate',
+      dotClass: 'docket-dot--l2',
+      count: severityCounts.MODERATE,
+    },
+    {
+      key: 'MINOR',
+      segClass: 'segmented-bar-seg--minor',
+      dotClass: 'docket-dot--l1',
+      count: severityCounts.MINOR,
+    },
+  ];
 
   return (
     <>
@@ -164,8 +195,8 @@ export function OverviewView({
         <section className="onboarding-card" aria-label={t.overview.onboardingTitle}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxInlineSize: '64ch' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Terminal size={17} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              <strong style={{ fontSize: 14.5, color: 'var(--ink-primary)' }}>
+              <Terminal size={16} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <strong style={{ fontSize: 14, color: 'var(--ink-primary)' }}>
                 {t.overview.onboardingTitle}
               </strong>
             </div>
@@ -184,276 +215,297 @@ export function OverviewView({
         </section>
       ) : null}
 
-      {/* Architectural Hairline KPI Telemetry Strip */}
-      <section className="kpi-strip" aria-label="Federation telemetry summary">
-        <div className="kpi-cell">
-          <span className="kpi-label">
-            {t.overview.kpiServers}
-            <Server size={13} aria-hidden="true" />
-          </span>
-          <span className="kpi-value">
+      {/* Unified Editorial Telemetry Ribbon — Single Elevated Card Divided by Hairlines */}
+      <section className="metrics-ribbon" aria-label="Federation telemetry summary">
+        <div className="metric-slot">
+          <span className="metric-label">{t.overview.kpiServers}</span>
+          <span className="metric-value">
             {health ? formatNumber(health.connectedServers) : '—'}
           </span>
           <span
-            className="kpi-meta mono"
+            className="metric-caption mono"
             title={health ? `${health.hubName || 'Hub'} · v${health.version}` : undefined}
           >
             {health ? `${health.hubName || 'Hub'} · v${health.version}` : '—'}
           </span>
         </div>
 
-        <div className="kpi-cell">
-          <span className="kpi-label">
-            {t.overview.kpiOpenReports}
-            <FileWarning size={13} aria-hidden="true" />
-          </span>
+        <div className="metric-slot">
+          <span className="metric-label">{t.overview.kpiOpenReports}</span>
           <span
-            className="kpi-value"
-            style={
-              health && health.openReports > 0
-                ? { color: 'var(--lvl-3-fg)' }
-                : undefined
-            }
+            className={`metric-value ${
+              health && health.openReports > 0 ? 'metric-value--alert' : ''
+            }`}
           >
             {health ? formatNumber(health.openReports) : '—'}
           </span>
-          <span className="kpi-meta">
-            {reports.filter((r) => r.status === 'ESCALATED_STEWARD').length}{' '}
-            {t.reports.filterEscalated}
+          <span className="metric-caption">
+            {escalatedCount} {t.reports.filterEscalated}
           </span>
         </div>
 
-        <div className="kpi-cell">
-          <span className="kpi-label">
-            {t.overview.kpiPendingAppeals}
-            <Scale size={13} aria-hidden="true" />
-          </span>
-          <span className="kpi-value">
+        <div className="metric-slot">
+          <span className="metric-label">{t.overview.kpiPendingAppeals}</span>
+          <span className="metric-value">
             {health ? formatNumber(health.pendingAppeals) : '—'}
           </span>
-          <span className="kpi-meta">{t.nav.appeals}</span>
+          <span className="metric-caption">{t.nav.appeals}</span>
         </div>
 
-        <div className="kpi-cell">
-          <span className="kpi-label">
-            {t.overview.kpiMerkleSize}
-            <ShieldCheck size={13} aria-hidden="true" />
-          </span>
-          <span className="kpi-value">
+        <div className="metric-slot">
+          <span className="metric-label">{t.overview.kpiMerkleSize}</span>
+          <span className="metric-value">
             {health ? formatNumber(health.treeSize) : '—'}
           </span>
-          <span className="kpi-meta mono" title={health?.rootHashHex || undefined}>
-            {health?.rootHashHex ? shortHash(health.rootHashHex, 12, 6) : '—'}
+          <span className="metric-caption mono" title={health?.rootHashHex || undefined}>
+            {health?.rootHashHex ? shortHash(health.rootHashHex, 10, 4) : '—'}
           </span>
         </div>
 
-        <div className="kpi-cell">
-          <span className="kpi-label">
-            {t.overview.kpiIpdbRanges}
-            <Globe size={13} aria-hidden="true" />
-          </span>
-          <span className="kpi-value">
+        <div className="metric-slot">
+          <span className="metric-label">{t.overview.kpiIpdbRanges}</span>
+          <span className="metric-value">
             {health ? formatNumber(health.ipdbLoadedRanges) : '—'}
           </span>
-          <span className="kpi-meta">IPv4 + IPv6 + ASN</span>
+          <span className="metric-caption">IPv4 · IPv6 · ASN</span>
         </div>
 
-        <div className="kpi-cell">
-          <span className="kpi-label">
-            {t.overview.kpiUptime}
-            <Database size={13} aria-hidden="true" />
-          </span>
-          <span className="kpi-value" style={{ fontSize: 20 }}>
+        <div className="metric-slot">
+          <span className="metric-label">{t.overview.kpiUptime}</span>
+          <span className="metric-value metric-value--compact">
             {health ? formatUptime(health.uptimeSec, locale) : '—'}
           </span>
-          <span className="kpi-meta mono" title={health?.hubKeyId || undefined}>
-            {health?.hubKeyId ? shortHash(health.hubKeyId, 12, 4) : '—'}
+          <span className="metric-caption mono" title={health?.hubKeyId || undefined}>
+            {health?.hubKeyId ? shortHash(health.hubKeyId, 10, 4) : '—'}
           </span>
         </div>
       </section>
 
-      {/* Asymmetric 65/35 Split: Live SSE Ticker + Severity Distribution */}
-      <div className="split-grid-65-35">
+      {/* Asymmetric 64% / 36% Editorial Workspace */}
+      <div className="overview-workspace">
+        {/* Left Primary Column (~64%): Priority Governance Docket */}
         <section className="panel">
           <div className="panel-header">
             <div className="panel-title-group">
-              <h2 className="panel-title">
-                <Activity size={15} aria-hidden="true" />
-                {t.overview.tickerTitle}
-              </h2>
-              <p className="panel-subtitle">{t.overview.tickerSub}</p>
+              <h2 className="panel-title">{t.overview.recentAlertsTitle}</h2>
+              <p className="panel-subtitle">{t.overview.recentAlertsSub}</p>
             </div>
-            <span className="chip chip--mono">
-              <span
-                className={`live-dot ${
-                  sseStatus === 'live'
-                    ? 'live-dot--live'
-                    : sseStatus === 'reconnecting' || sseStatus === 'connecting'
-                      ? 'live-dot--warn'
-                      : 'live-dot--err'
-                }`}
-              />
-              {sseStatus.toUpperCase()}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => void loadReports()}
+                title={t.topbar.refresh}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+                <span>{t.topbar.refresh}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--sm"
+                onClick={() => onNavigate('reports')}
+              >
+                <span>{t.overview.viewAllReports}</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
-          {liveEvents.length === 0 ? (
+          {loading ? (
             <div className="empty-state">
-              <Activity size={20} aria-hidden="true" />
-              <p className="empty-state-desc">{t.overview.tickerEmpty}</p>
+              <span>{t.common.loading}</span>
+            </div>
+          ) : priorityCases.length === 0 ? (
+            <div className="empty-state">
+              <ShieldCheck size={20} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <p className="empty-state-title">{t.common.noData}</p>
             </div>
           ) : (
-            <ul className="ticker-list">
-              {liveEvents.slice(0, 14).map((evt) => (
-                <li key={evt.id} className="ticker-row">
-                  <span className={`chip chip--mono ${eventChipTone(evt.type)}`}>
-                    {evt.type}
-                  </span>
-                  <span className="truncate mono" style={{ fontSize: 12 }}>
-                    {formatEventSummary(evt)}
-                  </span>
-                  <span
-                    className="mono"
-                    style={{ fontSize: 11.5, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}
+            <ul className="docket-list">
+              {priorityCases.map((r) => {
+                const target = formatPlayerDisplay(r.target);
+                const statusLabel =
+                  (t.enums.reportStatus as Record<string, string>)[r.status] ?? r.status;
+                const catLabel = t.enums.category[r.category] ?? r.category;
+                const tierLabel = t.enums.evidenceTier[r.evidenceTier] ?? r.evidenceTier;
+
+                return (
+                  <li
+                    key={r.reportId}
+                    className="docket-row"
+                    onClick={() => onNavigate('reports', { reportId: r.reportId })}
                   >
-                    {formatEpochSec(Math.floor(evt.receivedAtMs / 1000), locale).slice(11)}
-                  </span>
-                </li>
-              ))}
+                    <span
+                      className={`docket-dot ${SEVERITY_DOT_CLASS[r.severity] ?? 'docket-dot--l1'}`}
+                      title={t.enums.severity[r.severity] ?? r.severity}
+                    />
+
+                    <div className="docket-main">
+                      <div className="docket-headline">
+                        <span className="docket-player">{target.name}</span>
+                        <span style={{ color: 'var(--ink-muted)' }}>·</span>
+                        <span className="docket-category">{catLabel}</span>
+                        {r.targetIsPrivileged ? (
+                          <span className="docket-priv-flag">{t.reports.privilegedTag}</span>
+                        ) : null}
+                      </div>
+
+                      <div className="docket-summary" title={r.reason || undefined}>
+                        {r.reason || statusLabel}
+                      </div>
+
+                      <div className="docket-meta mono">
+                        <span>{r.operatorClusterId || shortHash(r.serverKeyId, 10, 0)}</span>
+                        <span>·</span>
+                        <span>{shortHash(r.reportId, 14, 0)}</span>
+                        <span>·</span>
+                        <span>{tierLabel}</span>
+                        <span>·</span>
+                        <span>{statusLabel}</span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="docket-action"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigate('reports', { reportId: r.reportId });
+                      }}
+                    >
+                      <span>{t.overview.inspectReport}</span>
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
 
-        <section className="panel">
-          <div className="panel-header">
-            <div className="panel-title-group">
-              <h2 className="panel-title">{t.overview.distTitle}</h2>
-              <p className="panel-subtitle">{t.overview.distSub}</p>
+        {/* Right Secondary Column (~36%): Severity Breakdown + Activity Timeline */}
+        <div className="overview-rail-col">
+          {/* Case Severity Breakdown — Single-Track Segmented Bar + Tabular Legend */}
+          <section className="panel">
+            <div className="panel-header">
+              <div className="panel-title-group">
+                <h2 className="panel-title">{t.overview.distTitle}</h2>
+                <p className="panel-subtitle">{t.overview.distSub}</p>
+              </div>
+              <span
+                className="tabular"
+                style={{ fontSize: 13, fontWeight: 650, color: 'var(--ink-secondary)' }}
+              >
+                {formatNumber(totalReports)}
+              </span>
             </div>
-            <span className="chip chip--mono">{reports.length}</span>
-          </div>
 
-          <div className="panel-body">
-            {(
-              [
-                ['CRITICAL', 'meter-fill--critical'],
-                ['SEVERE', 'meter-fill--danger'],
-                ['MODERATE', 'meter-fill--warn'],
-                ['MINOR', ''],
-              ] as const
-            ).map(([sev, fillClass]) => {
-              const count = severityCounts[sev];
-              const pct = Math.round((count / totalReports) * 100);
-              return (
-                <div key={sev} className="dist-row">
-                  <SeverityBadge severity={sev} />
-                  <div className="meter-track" aria-hidden="true">
-                    <div
-                      className={`meter-fill ${fillClass}`}
-                      style={{ width: `${count > 0 ? Math.max(pct, 4) : 0}%` }}
-                    />
-                  </div>
-                  <span className="mono" style={{ textAlign: 'end', fontWeight: 600 }}>
-                    {count}
+            <div className="panel-body">
+              <div
+                className="segmented-bar"
+                role="img"
+                aria-label={`${t.overview.distTitle}: ${totalReports}`}
+              >
+                {totalReports > 0
+                  ? severityRows
+                      .filter((row) => row.count > 0)
+                      .map((row) => (
+                        <div
+                          key={row.key}
+                          className={`segmented-bar-seg ${row.segClass}`}
+                          style={{ flexGrow: row.count }}
+                          title={`${t.enums.severity[row.key]}: ${row.count}`}
+                        />
+                      ))
+                  : null}
+              </div>
+
+              <ul className="severity-legend">
+                {severityRows.map((row) => {
+                  const pct =
+                    totalReports > 0 ? Math.round((row.count / totalReports) * 100) : 0;
+                  return (
+                    <li key={row.key} className="severity-legend-row">
+                      <span className={`docket-dot ${row.dotClass}`} aria-hidden="true" />
+                      <span className="severity-legend-label">
+                        {t.enums.severity[row.key]}
+                      </span>
+                      <span className="severity-legend-pct">{pct}%</span>
+                      <span className="severity-legend-count">{row.count}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <hr className="divider" />
+
+              <div className="spec-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                <div className="spec-item">
+                  <span className="spec-label">{t.reports.filterConfirmed}</span>
+                  <span className="spec-value tabular" style={{ fontSize: 16, fontWeight: 650 }}>
+                    {confirmedCount}
                   </span>
                 </div>
-              );
-            })}
-
-            <hr className="divider" />
-
-            <div className="spec-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-              <div className="spec-item">
-                <span className="spec-label">{t.reports.filterConfirmed}</span>
-                <span className="spec-value mono" style={{ fontWeight: 650 }}>
-                  {reports.filter((r) => r.status === 'CONFIRMED').length}
-                </span>
-              </div>
-              <div className="spec-item">
-                <span className="spec-label">{t.reports.filterOverturned}</span>
-                <span className="spec-value mono" style={{ fontWeight: 650 }}>
-                  {reports.filter((r) => r.status === 'OVERTURNED').length}
-                </span>
+                <div className="spec-item">
+                  <span className="spec-label">{t.reports.filterOverturned}</span>
+                  <span className="spec-value tabular" style={{ fontSize: 16, fontWeight: 650 }}>
+                    {overturnedCount}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
-      </div>
+          </section>
 
-      {/* High-Priority Open & Privileged Cases */}
-      <section className="panel">
-        <div className="panel-header">
-          <div className="panel-title-group">
-            <h2 className="panel-title">{t.overview.recentAlertsTitle}</h2>
-            <p className="panel-subtitle">{t.overview.recentAlertsSub}</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn--sm" onClick={() => void loadReports()}>
-              <RefreshCw size={13} aria-hidden="true" />
-              {t.topbar.refresh}
-            </button>
-            <button
-              type="button"
-              className="btn btn--sm btn--primary"
-              onClick={() => onNavigate('reports')}
-            >
-              {t.overview.viewAllReports}
-              <ArrowRight size={13} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
+          {/* Live Activity Timeline — Clean Vertical Hairline Stream */}
+          <section className="panel">
+            <div className="panel-header">
+              <div className="panel-title-group">
+                <h2 className="panel-title">{t.overview.tickerTitle}</h2>
+                <p className="panel-subtitle">{t.overview.tickerSub}</p>
+              </div>
+              <span className="topbar-sync mono" style={{ fontSize: 11 }}>
+                <span
+                  className={`live-dot ${
+                    sseStatus === 'live'
+                      ? 'live-dot--live'
+                      : sseStatus === 'reconnecting' || sseStatus === 'connecting'
+                        ? 'live-dot--warn'
+                        : 'live-dot--err'
+                  }`}
+                />
+                {sseStatus.toUpperCase()}
+              </span>
+            </div>
 
-        {loading ? (
-          <div className="empty-state">
-            <span>{t.common.loading}</span>
-          </div>
-        ) : priorityCases.length === 0 ? (
-          <div className="empty-state">
-            <ShieldCheck size={20} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-            <p className="empty-state-title">{t.common.noData}</p>
-          </div>
-        ) : (
-          <ul className="ticker-list">
-            {priorityCases.map((r) => {
-              const target = formatPlayerDisplay(r.target);
-              return (
-                <li key={r.reportId} className="ticker-row">
-                  <div className="chip-row">
-                    <ReportStatusBadge status={r.status} />
-                    <SeverityBadge severity={r.severity} />
-                    {r.targetIsPrivileged ? <PrivilegedTargetBadge /> : null}
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', minInlineSize: 0 }}>
-                    <span className="truncate" style={{ fontWeight: 600 }}>
-                      {target.name} ·{' '}
-                      <span style={{ fontWeight: 400, color: 'var(--ink-secondary)' }}>
-                        {t.enums.category[r.category] ?? r.category}
-                      </span>
-                    </span>
+            {liveEvents.length === 0 ? (
+              <div className="empty-state" style={{ padding: '28px 18px' }}>
+                <Activity size={18} aria-hidden="true" />
+                <p className="empty-state-desc">{t.overview.tickerEmpty}</p>
+              </div>
+            ) : (
+              <ul className="activity-timeline">
+                {liveEvents.slice(0, 10).map((evt) => (
+                  <li key={evt.id} className="timeline-item">
                     <span
-                      className="truncate mono"
-                      style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}
-                      title={`${r.reportId} · ${r.reason || ''}`}
-                    >
-                      {shortHash(r.reportId, 14, 0)} · {r.reason || '—'}
+                      className={`timeline-dot ${timelineDotTone(evt.type)}`}
+                      aria-hidden="true"
+                    />
+                    <div className="timeline-content">
+                      <span className="timeline-event mono">{evt.type}</span>
+                      <span className="timeline-detail" title={formatEventSummary(evt)}>
+                        {formatEventSummary(evt)}
+                      </span>
+                    </div>
+                    <span className="timeline-time mono">
+                      {formatEpochSec(Math.floor(evt.receivedAtMs / 1000), locale).slice(11)}
                     </span>
-                  </div>
-                  <div className="chip-row" style={{ flexWrap: 'nowrap', flexShrink: 0 }}>
-                    <EvidenceTierBadge tier={r.evidenceTier} />
-                    <button
-                      type="button"
-                      className="btn btn--sm"
-                      onClick={() => onNavigate('reports', { reportId: r.reportId })}
-                    >
-                      {t.overview.inspectReport}
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     </>
   );
 }

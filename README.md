@@ -3,19 +3,19 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-light.svg" />
-  <img alt="YunqiSentinel（云栖哨兵）— 开源 Minecraft 安全取证、双栈 IP 情报与密码学联邦治理基础设施" src="docs/assets/hero-dark.svg" width="100%" />
+  <img alt="YunqiSentinel（云栖哨兵）— 开源 Minecraft 安全取证、双栈 IP 情报与密码学联邦治理基础设施" src="docs/assets/hero-light.svg" width="100%" />
 </picture>
 
 <br />
 
 <p>
-  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.1.0" /></a>
-  <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&color=10B981&labelColor=1F2937" alt="CI Status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-0D8A65?style=flat-square&labelColor=1F2937" alt="License MPL-2.0" /></a>
-  <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-10B981?style=flat-square&labelColor=1F2937" alt="Paper 1.21.1-1.21.11" />
-  <img src="https://img.shields.io/badge/Folia-Ready-0D8A65?style=flat-square&labelColor=1F2937" alt="Folia Ready" />
-  <img src="https://img.shields.io/badge/Velocity-3.4%2B-10B981?style=flat-square&labelColor=1F2937" alt="Velocity 3.4+" />
-  <img src="https://img.shields.io/badge/Java-21%2B-0D8A65?style=flat-square&labelColor=1F2937" alt="Java 21+" />
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=2563EB&labelColor=18181B" alt="Release v1.1.0" /></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&labelColor=18181B" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-3B82F6?style=flat-square&labelColor=18181B" alt="License MPL-2.0" /></a>
+  <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-2563EB?style=flat-square&labelColor=18181B" alt="Paper 1.21.1-1.21.11" />
+  <img src="https://img.shields.io/badge/Folia-Ready-475569?style=flat-square&labelColor=18181B" alt="Folia Ready" />
+  <img src="https://img.shields.io/badge/Velocity-3.4%2B-2563EB?style=flat-square&labelColor=18181B" alt="Velocity 3.4+" />
+  <img src="https://img.shields.io/badge/Java-21%2B-475569?style=flat-square&labelColor=18181B" alt="Java 21+" />
 </p>
 
 <p>
@@ -51,41 +51,61 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-overview-light.png" />
-    <img alt="YunqiSentinel 态势总览界面（自动适配 GitHub 深浅主题）" src="docs/assets/screenshots/webui-overview-dark.png" width="96%" />
+    <img alt="YunqiSentinel 态势总览界面（自动适配 GitHub 深浅主题）" src="docs/assets/screenshots/webui-overview-light.png" width="96%" />
   </picture>
-  <p><sub>态势总览（<code>Overview</code>）— 自动随 GitHub 深/浅色模式切换，实时展示在线节点、待审工单、STH 根、96,890 离线网段与 SSE 告警流</sub></p>
+  <p><sub>态势总览（<code>Overview</code>）— 云石白浅色优先 + 温润深灰暗色自适应，采用统一指标横带与非对称工单/时间线工作台</sub></p>
 </div>
 
 <details>
-<summary><strong>展开查看全部 5 个核心控制台高清实拍（1440×900）</strong></summary>
+<summary><strong>展开查看全部 5 个核心控制台高清实拍（1440×900 · 深浅双主题自适应）</strong></summary>
 
 <br />
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-evidence-dark.png" alt="Ed25519 取证包核验弹窗" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-evidence-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-evidence-light.png" />
+        <img src="docs/assets/screenshots/webui-evidence-light.png" alt="Ed25519 取证包核验弹窗" width="100%" />
+      </picture>
       <p align="center"><sub><strong>Ed25519 取证包核验器</strong> — 实时校验制品 SHA-256、RFC 9162 Merkle 根、签名完整性与脱敏字段清单</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-risk-dark.png" alt="玩家双轴风险画像与 L3 联防关注" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-risk-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-risk-light.png" />
+        <img src="docs/assets/screenshots/webui-risk-light.png" alt="玩家双轴风险画像与 L3 联防关注" width="100%" />
+      </picture>
       <p align="center"><sub><strong>信任度 T / 动态风险 R 画像</strong> — 可解释评分依据、跨集群印证 <code>L3_WATCHLIST</code> 与非强制处罚同步</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-ipdb-dark.png" alt="全球 IPv4/IPv6 情报与国内云中转降权保护" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-ipdb-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-ipdb-light.png" />
+        <img src="docs/assets/screenshots/webui-ipdb-light.png" alt="全球 IPv4/IPv6 情报与国内云中转降权保护" width="100%" />
+      </picture>
       <p align="center"><sub><strong>全球双栈 IPv4/IPv6 风险库</strong> — 96,890 开源网段离线判定，内置阿里云（<code>0.12×</code>）/ 网易 UU / 迅游共享网络防误伤</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-nodes-dark.png" alt="3 个运营集群与 EigenTrust 节点信誉" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-nodes-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-nodes-light.png" />
+        <img src="docs/assets/screenshots/webui-nodes-light.png" alt="3 个运营集群与 EigenTrust 节点信誉" width="100%" />
+      </picture>
       <p align="center"><sub><strong>运营集群隔离与 EigenTrust 信誉</strong> — 3 个独立集群实时隔离计权、申诉存活率与一键接入令牌</sub></p>
     </td>
   </tr>
 </table>
 
 <div align="center">
-  <img src="docs/assets/screenshots/webui-audit-dark.png" alt="RFC 9162 Merkle 密码学透明账本与 STH 校验" width="96%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-audit-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-audit-light.png" />
+    <img src="docs/assets/screenshots/webui-audit-light.png" alt="RFC 9162 Merkle 密码学透明账本与 STH 校验" width="96%" />
+  </picture>
   <p><sub><strong>RFC 9162 Merkle 密码学透明账本</strong> — 仅追加哈希链、Ed25519 签名树头（STH）、防分叉一致性证明与零明文 PII 保障</sub></p>
 </div>
 

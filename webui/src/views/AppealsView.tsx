@@ -236,12 +236,14 @@ export function AppealsView({ refreshSignal, onInspectReport }: AppealsViewProps
   return (
     <>
       {/* Dual-Mode Top Card: Public Self-Service Player Appeal Intake */}
-      <section className="callout callout--accent" style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, maxInlineSize: '68ch' }}>
+      <section className="onboarding-card">
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 11, maxInlineSize: '68ch' }}>
           <Scale size={18} className="callout-icon" style={{ color: 'var(--accent)' }} aria-hidden="true" />
           <div className="callout-content">
-            <span className="callout-title">{t.appeals.publicBannerTitle}</span>
-            <span>{t.appeals.publicBannerDesc}</span>
+            <span className="callout-title" style={{ color: 'var(--ink-primary)' }}>
+              {t.appeals.publicBannerTitle}
+            </span>
+            <span style={{ color: 'var(--ink-secondary)' }}>{t.appeals.publicBannerDesc}</span>
           </div>
         </div>
         <button

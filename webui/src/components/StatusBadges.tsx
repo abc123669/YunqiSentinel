@@ -31,14 +31,16 @@ export function WantedBadge({ level }: { level: WantedLevel }) {
 export function SeverityBadge({ severity }: { severity: Severity }) {
   const { t } = useI18n();
   const tone: Record<Severity, string> = {
-    MINOR: 'chip--l1',
-    MODERATE: 'chip--l2',
-    SEVERE: 'chip--l4',
-    CRITICAL: 'chip--l5',
+    MINOR: 'dot-badge--l1',
+    MODERATE: 'dot-badge--l2',
+    SEVERE: 'dot-badge--l4',
+    CRITICAL: 'dot-badge--l5',
   };
+  const label = t.enums.severity[severity] ?? severity;
   return (
-    <span className={`chip ${tone[severity] ?? 'chip--l1'}`}>
-      {t.enums.severity[severity] ?? severity}
+    <span className={`dot-badge ${tone[severity] ?? 'dot-badge--l1'}`} title={label}>
+      <span className="dot-badge-dot" aria-hidden="true" />
+      <span className="truncate">{label}</span>
     </span>
   );
 }
@@ -46,20 +48,21 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 export function ReportStatusBadge({ status }: { status: ReportStatus | string }) {
   const { t } = useI18n();
   const tone: Record<string, string> = {
-    OPEN: 'chip--l1',
-    UNDER_REVIEW: 'chip--l2',
-    CONFIRMED: 'chip--l4',
-    REJECTED: 'chip--l0',
-    APPEALED: 'chip--l3',
-    OVERTURNED: 'chip--accent',
-    ESCALATED_STEWARD: 'chip--l5',
-    PENDING: 'chip--l2',
-    UPHELD: 'chip--l4',
+    OPEN: 'dot-badge--l1',
+    UNDER_REVIEW: 'dot-badge--l2',
+    CONFIRMED: 'dot-badge--l4',
+    REJECTED: 'dot-badge--l0',
+    APPEALED: 'dot-badge--l3',
+    OVERTURNED: 'dot-badge--accent',
+    ESCALATED_STEWARD: 'dot-badge--l5',
+    PENDING: 'dot-badge--l2',
+    UPHELD: 'dot-badge--l4',
   };
   const label =
     (t.enums.reportStatus as Record<string, string>)[status] ?? status;
   return (
-    <span className={`chip ${tone[status] ?? ''}`} title={label}>
+    <span className={`dot-badge ${tone[status] ?? ''}`} title={label}>
+      <span className="dot-badge-dot" aria-hidden="true" />
       <span className="truncate">{label}</span>
     </span>
   );
@@ -84,17 +87,18 @@ export function EvidenceTierBadge({ tier }: { tier: EvidenceTier }) {
 export function EnforcementBadge({ action }: { action: EnforcementAction }) {
   const { t } = useI18n();
   const tone: Record<EnforcementAction, string> = {
-    NONE: 'chip--l0',
-    STAFF_ALERT: 'chip--l1',
-    ELEVATED_MONITOR: 'chip--l2',
-    SOFT_QUARANTINE: 'chip--l3',
-    TEMP_BAN: 'chip--l4',
-    DENY_JOIN: 'chip--l5',
-    UNBAN_REVOKE: 'chip--accent',
+    NONE: 'dot-badge--l0',
+    STAFF_ALERT: 'dot-badge--l1',
+    ELEVATED_MONITOR: 'dot-badge--l2',
+    SOFT_QUARANTINE: 'dot-badge--l3',
+    TEMP_BAN: 'dot-badge--l4',
+    DENY_JOIN: 'dot-badge--l5',
+    UNBAN_REVOKE: 'dot-badge--accent',
   };
   const label = t.enums.enforcement[action] ?? action;
   return (
-    <span className={`chip ${tone[action] ?? ''}`} title={label}>
+    <span className={`dot-badge ${tone[action] ?? ''}`} title={label}>
+      <span className="dot-badge-dot" aria-hidden="true" />
       <span className="truncate">{label}</span>
     </span>
   );
@@ -103,22 +107,24 @@ export function EnforcementBadge({ action }: { action: EnforcementAction }) {
 export function IpCategoryBadge({ category }: { category: IpCategory }) {
   const { t } = useI18n();
   const tone: Record<IpCategory, string> = {
-    RESIDENTIAL: 'chip--l0',
-    TRUSTED_CDN: 'chip--l0',
-    PRIVATE_BOGON: 'chip--l1',
-    MOBILE_CGNAT: 'chip--l2',
-    GAME_ACCELERATOR: 'chip--l2',
-    CN_CLOUD_RELAY: 'chip--l2',
-    DATACENTER: 'chip--l3',
-    VPN: 'chip--l3',
-    PROXY: 'chip--l4',
-    TOR_EXIT: 'chip--l4',
-    MALICIOUS_DROP: 'chip--l5',
+    RESIDENTIAL: 'dot-badge--l0',
+    TRUSTED_CDN: 'dot-badge--l0',
+    PRIVATE_BOGON: 'dot-badge--l1',
+    MOBILE_CGNAT: 'dot-badge--l2',
+    GAME_ACCELERATOR: 'dot-badge--l2',
+    CN_CLOUD_RELAY: 'dot-badge--l2',
+    DATACENTER: 'dot-badge--l3',
+    VPN: 'dot-badge--l3',
+    PROXY: 'dot-badge--l4',
+    TOR_EXIT: 'dot-badge--l4',
+    MALICIOUS_DROP: 'dot-badge--l5',
     UNKNOWN: '',
   };
+  const label = t.enums.ipCategory[category] ?? category;
   return (
-    <span className={`chip ${tone[category] ?? ''}`}>
-      {t.enums.ipCategory[category] ?? category}
+    <span className={`dot-badge ${tone[category] ?? ''}`} title={label}>
+      <span className="dot-badge-dot" aria-hidden="true" />
+      <span className="truncate">{label}</span>
     </span>
   );
 }

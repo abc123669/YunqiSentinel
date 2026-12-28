@@ -1,136 +1,125 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-label="YunqiSentinel Storage and Latency Benchmarks">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400" viewBox="0 0 1200 400" role="img" aria-label="YunqiSentinel Measured Storage and Latency Benchmarks">
   <title>YunqiSentinel Measured Performance &amp; Storage Efficiency</title>
   <defs>
-    <pattern id="bm-grid-light" width="24" height="24" patternUnits="userSpaceOnUse">
-      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#D8E0E7" stroke-width="0.6" stroke-opacity="0.52"/>
-    </pattern>
-    <linearGradient id="sql-grad-light" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#DC4C4C"/>
-      <stop offset="100%" stop-color="#EF6C6C"/>
-    </linearGradient>
-    <pattern id="sql-hatch-light" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-      <line x1="0" y1="0" x2="0" y2="8" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
-    </pattern>
-    <clipPath id="bm-clip-light">
-      <rect x="1" y="1" width="1198" height="418" rx="14"/>
+    <clipPath id="ys-bm-light-clip">
+      <rect x="1" y="1" width="1198" height="398" rx="16"/>
     </clipPath>
-    <clipPath id="sql-bar-clip-light">
-      <rect x="52" y="178" width="516" height="32" rx="5"/>
+    <clipPath id="ys-bm-light-refbar">
+      <rect x="44" y="170" width="540" height="30" rx="4"/>
     </clipPath>
   </defs>
 
-  <g clip-path="url(#bm-clip-light)">
-    <rect width="1200" height="420" fill="#FFFFFF"/>
-    <rect width="1200" height="420" fill="url(#bm-grid-light)"/>
+  <g clip-path="url(#ys-bm-light-clip)">
+    <rect width="1200" height="400" fill="#FAFAF8"/>
+    <!-- Subtle footer band -->
+    <rect x="0" y="358" width="1200" height="42" fill="#F4F3EE"/>
 
-    <!-- Header -->
-    <text x="32" y="38" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="20" font-weight="800" fill="#1F2328" letter-spacing="-0.4">Measured Performance &amp; Storage Footprint · 实测性能与存储对比</text>
-    <text x="32" y="60" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" fill="#57606A">500,000 Mixed Minecraft Events  ·  96,890 Live Global CIDR Ranges  ·  Real Paper 1.21.11 Runtime</text>
+    <!-- Editorial Header -->
+    <text x="44" y="38" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="18.5" font-weight="700" fill="#18181B" letter-spacing="-0.3">Measured Performance &amp; Storage Footprint · 实测性能与存储效率</text>
+    <text x="44" y="59" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" fill="#8A8880">500,000 Mixed Minecraft Events  ·  96,890 Live Global CIDR Ranges  ·  Real Paper 1.21.11 Runtime</text>
+    <line x1="44" y1="76" x2="1156" y2="76" stroke="#E5E3DC" stroke-width="1"/>
 
-    <!-- =============================================================== -->
-    <!-- LEFT PANEL: STORAGE FOOTPRINT COMPARISON (x=32..588, w=556)     -->
-    <!-- =============================================================== -->
-    <rect x="32" y="80" width="556" height="304" rx="10" fill="#F6F8FA" stroke="#B6C0CA" stroke-width="1.2"/>
-    <text x="52" y="108" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#1F2328">Storage Footprint per Logical Event</text>
-    <text x="52" y="128" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#57606A">500k Mixed Block / Container / Explosion / Burst Workload</text>
-    <line x1="52" y1="142" x2="568" y2="142" stroke="#D0D7DE" stroke-width="1"/>
-
-    <!-- Bar 1: Classic SQL Row-Based Loggers -->
-    <text x="52" y="168" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#57606A">Classic SQL Row-Based Loggers (Reference)</text>
-    <text x="568" y="168" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#C92A2A">~160–240 B/event (~100 MB)</text>
-
-    <rect x="52" y="178" width="516" height="32" rx="5" fill="#EAEFF3" stroke="#D0D7DE" stroke-width="1"/>
-    <!-- 160 B/ev lower bound = 344px out of 516px (scale: 0..240 B/ev), upper range extension to 516px -->
-    <g clip-path="url(#sql-bar-clip-light)">
-      <rect x="52" y="178" width="344" height="32" fill="url(#sql-grad-light)"/>
-      <rect x="396" y="178" width="172" height="32" fill="#C92A2A" fill-opacity="0.22"/>
-      <rect x="52" y="178" width="516" height="32" fill="url(#sql-hatch-light)"/>
-      <line x1="396" y1="178" x2="396" y2="210" stroke="#C92A2A" stroke-width="1.5" stroke-dasharray="3 2"/>
-    </g>
-    <rect x="52" y="178" width="516" height="32" rx="5" fill="none" stroke="#D0D7DE" stroke-width="1"/>
-    <text x="64" y="198" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11" font-weight="700" fill="#FFFFFF">Row + B-Tree Index Overhead</text>
-    <text x="558" y="198" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="600" fill="#A61E1E">160–240 B range</text>
-
-    <!-- Bar 2: YunqiSentinel .yqseg Zstd-3 -->
-    <text x="52" y="242" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#1F2328">YunqiSentinel .yqseg (Columnar Zstd-3)</text>
-    <text x="568" y="242" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="13" font-weight="700" fill="#0D8A65">0.56 B/event (274 KiB total)</text>
-
-    <rect x="52" y="252" width="516" height="32" rx="5" fill="#EAEFF3" stroke="#9AD7C2" stroke-width="1"/>
-    <!-- True proportional bar: 0.56 / 240 * 516 = 1.2px; render crisp 5px high-contrast razor bar -->
-    <rect x="52" y="252" width="5" height="32" rx="2.5" fill="#0D8A65"/>
-    <!-- Callout line + prominent efficiency badge -->
-    <line x1="60" y1="268" x2="88" y2="268" stroke="#0D8A65" stroke-width="1.5"/>
-    <rect x="88" y="256" width="222" height="24" rx="5" fill="#E7F6F0" stroke="#9AD7C2" stroke-width="1"/>
-    <text x="199" y="272" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="700" fill="#0A6A4D">~280×–400× SMALLER</text>
-    <text x="558" y="272" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#6E7781">True scale bar (~1.2 px)</text>
-
-    <!-- Scale Axis -->
-    <line x1="52" y1="302" x2="568" y2="302" stroke="#D0D7DE" stroke-width="1"/>
-    <text x="52" y="317" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#6E7781">0 B</text>
-    <text x="181" y="317" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#6E7781">60 B</text>
-    <text x="310" y="317" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#6E7781">120 B</text>
-    <text x="439" y="317" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#6E7781">180 B</text>
-    <text x="568" y="317" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#6E7781">240 B/event</text>
-
-    <!-- Engineering Mechanism Pills -->
-    <g transform="translate(52, 336)">
-      <rect width="166" height="30" rx="5" fill="#F3F6F8" stroke="#D0D7DE" stroke-width="1"/>
-      <text x="83" y="19" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">32B Lock-Free Ring</text>
-
-      <rect x="175" width="166" height="30" rx="5" fill="#F3F6F8" stroke="#D0D7DE" stroke-width="1"/>
-      <text x="258" y="19" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">Columnar + Zstd-3</text>
-
-      <rect x="350" width="166" height="30" rx="5" fill="#F3F6F8" stroke="#D0D7DE" stroke-width="1"/>
-      <text x="433" y="19" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">Burst Folding + Bloom</text>
-    </g>
+    <!-- Center Editorial Hairline Divider -->
+    <line x1="616" y1="92" x2="616" y2="342" stroke="#E5E3DC" stroke-width="1"/>
 
     <!-- =============================================================== -->
-    <!-- RIGHT PANEL: MEASURED LATENCY & FOOTPRINT (x=612..1168, w=556)  -->
+    <!-- LEFT HALF: TRUE-TO-SCALE STORAGE COMPARISON (x=44..584)         -->
     <!-- =============================================================== -->
-    <rect x="612" y="80" width="556" height="304" rx="10" fill="#F6F8FA" stroke="#B6C0CA" stroke-width="1.2"/>
-    <text x="632" y="108" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="700" fill="#1F2328">Measured Latency &amp; Runtime Footprint</text>
-    <text x="632" y="128" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#57606A">Real JVM Benchmarks &amp; Live Paper 1.21.11 Verification</text>
-    <line x1="632" y1="140" x2="1148" y2="140" stroke="#D0D7DE" stroke-width="1"/>
+    <text x="44" y="104" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" font-weight="700" fill="#8A8880" letter-spacing="0.8">STORAGE FOOTPRINT PER LOGICAL EVENT</text>
+    <text x="44" y="124" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" fill="#52525B">500k 混合方块 / 容器 / 爆炸 / 突发事件真实压缩测试</text>
 
-    
-    <g transform="translate(628, 152)">
-      <rect width="520" height="48" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
-      <rect x="0" y="10" width="3.5" height="28" rx="1.75" fill="#0D8A65"/>
-      <text x="16" y="21" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#1F2328">30-Day Spatial Lookup</text>
-      <text x="16" y="38" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">findNearbySuspects · 64×64 SuperChunk Bloom</text>
-      <rect x="394" y="10" width="114" height="28" rx="6" fill="#E7F6F0" stroke="#9AD7C2" stroke-width="1"/>
-      <text x="451" y="29" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="13" font-weight="700" fill="#0A6A4D">9.0 ms avg</text>
+    <!-- Subtle vertical Economist-style scale hairlines -->
+    <line x1="179" y1="142" x2="179" y2="296" stroke="#E5E3DC" stroke-width="1" stroke-dasharray="2 3"/>
+    <line x1="314" y1="142" x2="314" y2="296" stroke="#E5E3DC" stroke-width="1" stroke-dasharray="2 3"/>
+    <line x1="449" y1="142" x2="449" y2="296" stroke="#E5E3DC" stroke-width="1" stroke-dasharray="2 3"/>
+    <line x1="584" y1="142" x2="584" y2="296" stroke="#E5E3DC" stroke-width="1" stroke-dasharray="2 3"/>
+
+    <!-- Bar 1: Classic SQL Row-Based Loggers (Warm Neutral Gray) -->
+    <text x="44" y="160" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="600" fill="#52525B">传统行式 SQL 日志引擎（参考基准）</text>
+    <text x="584" y="160" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.5" font-weight="600" fill="#52525B">~160–240 B/event (~100 MB)</text>
+
+    <g clip-path="url(#ys-bm-light-refbar)">
+      <rect x="44" y="170" width="360" height="30" fill="#9E9B92"/>
+      <rect x="404" y="170" width="180" height="30" fill="#D7D4CB"/>
+      <line x1="404" y1="170" x2="404" y2="200" stroke="#6E6B63" stroke-width="1.2" stroke-dasharray="3 2"/>
     </g>
-    <g transform="translate(628, 208)">
-      <rect width="520" height="48" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
-      <rect x="0" y="10" width="3.5" height="28" rx="1.75" fill="#0D8A65"/>
-      <text x="16" y="21" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#1F2328">O(1) Retention Purge</text>
-      <text x="16" y="38" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">Files.delete() segment unlink · zero VACUUM lock</text>
-      <rect x="394" y="10" width="114" height="28" rx="6" fill="#E7F6F0" stroke="#9AD7C2" stroke-width="1"/>
-      <text x="451" y="29" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="13" font-weight="700" fill="#0A6A4D">1.18 ms</text>
-    </g>
-    <g transform="translate(628, 264)">
-      <rect width="520" height="48" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
-      <rect x="0" y="10" width="3.5" height="28" rx="1.75" fill="#0369A1"/>
-      <text x="16" y="21" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#1F2328">Offline IPv4/IPv6 Lookup</text>
-      <text x="16" y="38" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">96,890 live global CIDR/ASN ranges · lock-free</text>
-      <rect x="394" y="10" width="114" height="28" rx="6" fill="#EAF5FC" stroke="#A0D0EB" stroke-width="1"/>
-      <text x="451" y="29" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="13" font-weight="700" fill="#075985">1.39 µs avg</text>
-    </g>
-    <g transform="translate(628, 320)">
-      <rect width="520" height="48" rx="7" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1"/>
-      <rect x="0" y="10" width="3.5" height="28" rx="1.75" fill="#0D8A65"/>
-      <text x="16" y="21" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#1F2328">Paper 1.21.11 Idle MSPT</text>
-      <text x="16" y="38" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#57606A">Zero tick-thread disk or network I/O overhead</text>
-      <rect x="394" y="10" width="114" height="28" rx="6" fill="#E7F6F0" stroke="#9AD7C2" stroke-width="1"/>
-      <text x="451" y="29" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="13" font-weight="700" fill="#0A6A4D">0.2 ms</text>
+    <rect x="44" y="170" width="540" height="30" rx="4" fill="none" stroke="#D4D1C7" stroke-width="0.9"/>
+    <text x="56" y="189" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" font-weight="600" fill="#FFFFFF">Row + B-Tree Index Overhead</text>
+    <text x="574" y="189" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" font-weight="600" fill="#52525B">160–240 B</text>
+
+    <!-- Bar 2: YunqiSentinel .yqseg Zstd-3 (Architectural Cobalt) -->
+    <text x="44" y="232" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="700" fill="#18181B">YunqiSentinel .yqseg（列式差分 + Zstd-3）</text>
+    <text x="584" y="232" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="12.5" font-weight="700" fill="#2563EB">0.57 B/event (279 KiB)</text>
+
+    <rect x="44" y="242" width="540" height="30" rx="4" fill="#F4F8FF" stroke="#C7DBFF" stroke-width="1"/>
+    <!-- True proportional bar: 0.57/240 * 540 = 1.28px; rendered as crisp 4px Cobalt razor bar -->
+    <rect x="44" y="242" width="4.5" height="30" rx="2" fill="#2563EB"/>
+    <!-- Editorial callout leader + clean badge -->
+    <line x1="51" y1="257" x2="78" y2="257" stroke="#2563EB" stroke-width="1.4"/>
+    <rect x="78" y="245" width="166" height="24" rx="4" fill="#FFFFFF" stroke="#C7DBFF" stroke-width="1"/>
+    <text x="161" y="261" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="11.2" font-weight="700" fill="#1E40AF">~280×–400× 更省空间</text>
+    <text x="572" y="261" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10" fill="#8A8880">真实比例宽度 ~1.3 px</text>
+
+    <!-- Scale Baseline Axis -->
+    <line x1="44" y1="296" x2="584" y2="296" stroke="#D4D1C7" stroke-width="1"/>
+    <line x1="44" y1="296" x2="44" y2="301" stroke="#D4D1C7" stroke-width="1"/>
+    <text x="44" y="315" text-anchor="start" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#8A8880">0 B</text>
+    <line x1="179" y1="296" x2="179" y2="301" stroke="#D4D1C7" stroke-width="1"/>
+    <text x="179" y="315" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#8A8880">60 B</text>
+    <line x1="314" y1="296" x2="314" y2="301" stroke="#D4D1C7" stroke-width="1"/>
+    <text x="314" y="315" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#8A8880">120 B</text>
+    <line x1="449" y1="296" x2="449" y2="301" stroke="#D4D1C7" stroke-width="1"/>
+    <text x="449" y="315" text-anchor="middle" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#8A8880">180 B</text>
+    <line x1="584" y1="296" x2="584" y2="301" stroke="#D4D1C7" stroke-width="1"/>
+    <text x="584" y="315" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="9.8" fill="#8A8880">240 B/event</text>
+
+    <!-- Concise engineering note (inline typography, zero boxed pills) -->
+    <text x="44" y="340" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#8A8880">32B 无锁环形队列  ·  列式编码 + Zstd-3  ·  突发折叠 + SuperChunk Bloom</text>
+
+    <!-- =============================================================== -->
+    <!-- RIGHT HALF: UNIFIED HAIRLINE 2x2 STAT MATRIX (x=648..1156)      -->
+    <!-- =============================================================== -->
+    <text x="648" y="104" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" font-weight="700" fill="#8A8880" letter-spacing="0.8">RUNTIME LATENCY &amp; SERVER OVERHEAD</text>
+    <text x="648" y="124" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="12" fill="#52525B">实测 JVM 基准与 Paper 1.21.11 实服负载</text>
+
+    <!-- Clean cross hairlines for 2x2 typographic matrix (NO bordered icon cards!) -->
+    <line x1="648" y1="242" x2="1156" y2="242" stroke="#E5E3DC" stroke-width="1"/>
+    <line x1="902" y1="146" x2="902" y2="338" stroke="#E5E3DC" stroke-width="1"/>
+
+    <!-- Cell 1 (Top-Left): 30-Day Spatial Lookup -->
+    <g>
+      <text x="648" y="184" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="27" font-weight="700" fill="#18181B" letter-spacing="-0.8">9–16 ms</text>
+      <text x="648" y="208" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#18181B">30 天空间检索</text>
+      <text x="648" y="226" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#8A8880">64×64 SuperChunk Bloom 过滤</text>
     </g>
 
-    <!-- Footer -->
-    <text x="32" y="405" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" fill="#6E7781">VERIFIED METRICS: Zero synthetic exaggeration · 220+ passing tests across 9 Java 21 modules · No MySQL/Redis required</text>
-    <text x="1168" y="405" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.8" font-weight="600" fill="#0D8A65">LOWER IS BETTER</text>
+    <!-- Cell 2 (Top-Right): O(1) Retention Purge -->
+    <g>
+      <text x="926" y="184" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="27" font-weight="700" fill="#18181B" letter-spacing="-0.8">1.2–8.8 ms</text>
+      <text x="926" y="208" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#18181B">O(1) 删段清理</text>
+      <text x="926" y="226" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#8A8880">Files.delete() · 零 VACUUM 锁表</text>
+    </g>
+
+    <!-- Cell 3 (Bottom-Left): Offline IPv4/IPv6 Lookup -->
+    <g>
+      <text x="648" y="286" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="27" font-weight="700" fill="#2563EB" letter-spacing="-0.8">1.39 µs</text>
+      <text x="648" y="310" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#18181B">离线双栈 IP 查询</text>
+      <text x="648" y="328" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#8A8880">96,890 实时全球网段离线检索</text>
+    </g>
+
+    <!-- Cell 4 (Bottom-Right): Paper 1.21.11 Idle MSPT -->
+    <g>
+      <text x="926" y="286" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="27" font-weight="700" fill="#18181B" letter-spacing="-0.8">0.2 ms</text>
+      <text x="926" y="310" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#18181B">Paper 1.21.11 空载实测 MSPT</text>
+      <text x="926" y="328" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.2" fill="#8A8880">主线程零磁盘与网络 I/O 阻塞</text>
+    </g>
+
+    <!-- Footer Strip -->
+    <line x1="0" y1="358" x2="1200" y2="358" stroke="#E5E3DC" stroke-width="1"/>
+    <text x="44" y="383" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" fill="#8A8880">VERIFIED METRICS  ·  220+ PASSING TESTS ACROSS 9 JAVA 21 MODULES  ·  ZERO MYSQL / REDIS REQUIRED</text>
+    <text x="1156" y="383" text-anchor="end" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', monospace" font-size="10.5" font-weight="700" fill="#2563EB" letter-spacing="0.6">LOWER IS BETTER</text>
   </g>
 
-  <rect x="1" y="1" width="1198" height="418" rx="14" fill="none" stroke="#D0D7DE" stroke-width="1.2"/>
+  <rect x="1" y="1" width="1198" height="398" rx="16" fill="none" stroke="#E5E3DC" stroke-width="1.2"/>
 </svg>

@@ -149,12 +149,13 @@ export function IpIntelView() {
     {
       key: 'status',
       label: t.ipdb.colFeedStatus,
-      width: '96px',
+      width: '104px',
       nowrap: true,
       render: (f) => {
         const ok = !f.error && (f.status ?? 'LOADED').toUpperCase() !== 'FAILED';
         return (
-          <span className={`chip chip--mono ${ok ? 'chip--l0' : 'chip--l4'}`}>
+          <span className={`dot-badge mono ${ok ? 'dot-badge--l0' : 'dot-badge--l4'}`}>
+            <span className="dot-badge-dot" aria-hidden="true" />
             {f.status || (ok ? 'LOADED' : 'ERROR')}
           </span>
         );
@@ -303,22 +304,15 @@ export function IpIntelView() {
               </div>
 
               {/* Right: Risk Gauge + Shared-Network Dampening Multiplier + Feeds */}
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-hairline)',
-                  backgroundColor: 'var(--bg-inset)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
+              <div className="stat-tile">
                 <div className="meter-block">
                   <div className="meter-header">
                     <strong>{t.ipdb.riskScoreLabel}</strong>
-                    <span className="mono" style={{ fontSize: 17, fontWeight: 700 }}>
-                      {verdict.riskScore} / 100
+                    <span className="tabular" style={{ fontSize: 19, fontWeight: 650 }}>
+                      {verdict.riskScore}
+                      <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--ink-muted)' }}>
+                        {' '}/ 100
+                      </span>
                     </span>
                   </div>
                   <div className="meter-track">
@@ -333,21 +327,22 @@ export function IpIntelView() {
                   <div className="spec-item">
                     <span className="spec-label">{t.ipdb.multiplierLabel}</span>
                     <span
-                      className="mono"
-                      style={{ fontSize: 20, fontWeight: 700, color: 'var(--accent)' }}
+                      className="tabular"
+                      style={{ fontSize: 22, fontWeight: 650, color: 'var(--accent)' }}
                     >
                       {verdict.evasionWeightMultiplier.toFixed(2)}×
                     </span>
-                    <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                    <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
                       {t.ipdb.multiplierHint}
                     </span>
                   </div>
                   <div className="spec-item">
                     <span className="spec-label">{t.ipdb.sharedLabel}</span>
                     <span
-                      className={`chip ${verdict.sharedNetwork ? 'chip--l2' : 'chip--l0'}`}
+                      className={`dot-badge ${verdict.sharedNetwork ? 'dot-badge--l2' : 'dot-badge--l0'}`}
                       style={{ whiteSpace: 'normal', alignSelf: 'flex-start', marginTop: 2 }}
                     >
+                      <span className="dot-badge-dot" aria-hidden="true" />
                       {verdict.sharedNetwork ? t.ipdb.sharedYes : t.ipdb.sharedNo}
                     </span>
                   </div>
@@ -380,29 +375,29 @@ export function IpIntelView() {
         </section>
       ) : null}
 
-      {/* IPDB Inventory KPI Strip */}
-      <section className="kpi-strip kpi-strip--4col" aria-label={t.ipdb.feedsTitle}>
-        <div className="kpi-cell">
-          <span className="kpi-label">{t.ipdb.statTotal}</span>
-          <span className="kpi-value">
+      {/* IPDB Inventory Editorial Telemetry Ribbon */}
+      <section className="metrics-ribbon metrics-ribbon--4col" aria-label={t.ipdb.feedsTitle}>
+        <div className="metric-slot">
+          <span className="metric-label">{t.ipdb.statTotal}</span>
+          <span className="metric-value">
             {feedsData ? formatNumber(feedsData.totalEntries) : '—'}
           </span>
         </div>
-        <div className="kpi-cell">
-          <span className="kpi-label">{t.ipdb.statV4}</span>
-          <span className="kpi-value">
+        <div className="metric-slot">
+          <span className="metric-label">{t.ipdb.statV4}</span>
+          <span className="metric-value">
             {feedsData ? formatNumber(feedsData.ipv4Entries) : '—'}
           </span>
         </div>
-        <div className="kpi-cell">
-          <span className="kpi-label">{t.ipdb.statV6}</span>
-          <span className="kpi-value">
+        <div className="metric-slot">
+          <span className="metric-label">{t.ipdb.statV6}</span>
+          <span className="metric-value">
             {feedsData ? formatNumber(feedsData.ipv6Entries) : '—'}
           </span>
         </div>
-        <div className="kpi-cell">
-          <span className="kpi-label">{t.ipdb.statAsn}</span>
-          <span className="kpi-value">
+        <div className="metric-slot">
+          <span className="metric-label">{t.ipdb.statAsn}</span>
+          <span className="metric-value">
             {feedsData ? formatNumber(feedsData.asnEntries) : '—'}
           </span>
         </div>

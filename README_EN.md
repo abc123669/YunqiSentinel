@@ -3,19 +3,19 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-en-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/hero-en-light.svg" />
-  <img alt="YunqiSentinel — Open-Source Minecraft Forensics, Dual-Stack IP Intelligence & Cryptographic Federation" src="docs/assets/hero-en-dark.svg" width="100%" />
+  <img alt="YunqiSentinel — Open-Source Minecraft Forensics, Dual-Stack IP Intelligence & Cryptographic Federation" src="docs/assets/hero-en-light.svg" width="100%" />
 </picture>
 
 <br />
 
 <p>
-  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=0D8A65&labelColor=1F2937" alt="Release v1.1.0" /></a>
-  <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&color=10B981&labelColor=1F2937" alt="CI Status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-0D8A65?style=flat-square&labelColor=1F2937" alt="License MPL-2.0" /></a>
-  <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-10B981?style=flat-square&labelColor=1F2937" alt="Paper 1.21.1-1.21.11" />
-  <img src="https://img.shields.io/badge/Folia-Ready-0D8A65?style=flat-square&labelColor=1F2937" alt="Folia Ready" />
-  <img src="https://img.shields.io/badge/Velocity-3.4%2B-10B981?style=flat-square&labelColor=1F2937" alt="Velocity 3.4+" />
-  <img src="https://img.shields.io/badge/Java-21%2B-0D8A65?style=flat-square&labelColor=1F2937" alt="Java 21+" />
+  <a href="https://github.com/abc123669/YunqiSentinel/releases/latest"><img src="https://img.shields.io/github/v/release/abc123669/YunqiSentinel?style=flat-square&label=Release&color=2563EB&labelColor=18181B" alt="Release v1.1.0" /></a>
+  <a href="https://github.com/abc123669/YunqiSentinel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/abc123669/YunqiSentinel/ci.yml?branch=main&style=flat-square&label=CI&labelColor=18181B" alt="CI Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MPL--2.0-3B82F6?style=flat-square&labelColor=18181B" alt="License MPL-2.0" /></a>
+  <img src="https://img.shields.io/badge/Paper-1.21.1%E2%80%931.21.11-2563EB?style=flat-square&labelColor=18181B" alt="Paper 1.21.1-1.21.11" />
+  <img src="https://img.shields.io/badge/Folia-Ready-475569?style=flat-square&labelColor=18181B" alt="Folia Ready" />
+  <img src="https://img.shields.io/badge/Velocity-3.4%2B-2563EB?style=flat-square&labelColor=18181B" alt="Velocity 3.4+" />
+  <img src="https://img.shields.io/badge/Java-21%2B-475569?style=flat-square&labelColor=18181B" alt="Java 21+" />
 </p>
 
 <p>
@@ -51,41 +51,61 @@ Zero separate frontend or external database required: the optional single-JAR se
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-overview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-overview-light.png" />
-    <img alt="YunqiSentinel Overview Workbench (Auto-adapts to GitHub Dark & Light Mode)" src="docs/assets/screenshots/webui-overview-dark.png" width="96%" />
+    <img alt="YunqiSentinel Overview Workbench (Auto-adapts to GitHub Dark & Light Mode)" src="docs/assets/screenshots/webui-overview-light.png" width="96%" />
   </picture>
-  <p><sub>Operations Overview — automatically adapts to GitHub Dark/Light themes; displays live nodes, pending reviews, signed Merkle STH, 96,890 live IPDB ranges, and SSE alerts</sub></p>
+  <p><sub>Operations Overview — Alabaster Light-First &amp; Warm Graphite Dark adaptive design with unified telemetry ribbon and asymmetric docket/timeline workspace</sub></p>
 </div>
 
 <details>
-<summary><strong>Expand all 5 high-DPI control plane views (1440×900)</strong></summary>
+<summary><strong>Expand all 5 high-DPI control plane views (1440×900 · Dark &amp; Light adaptive)</strong></summary>
 
 <br />
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-evidence-dark.png" alt="Ed25519 Evidence Bundle Inspector Dialog" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-evidence-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-evidence-light.png" />
+        <img src="docs/assets/screenshots/webui-evidence-light.png" alt="Ed25519 Evidence Bundle Inspector Dialog" width="100%" />
+      </picture>
       <p align="center"><sub><strong>Ed25519 Evidence Inspector</strong> — Verifies artifact SHA-256 digests, RFC 9162 Merkle roots, signatures, and explicit redacted field lists</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-risk-dark.png" alt="Player Trust T and Dynamic Risk R Profile" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-risk-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-risk-light.png" />
+        <img src="docs/assets/screenshots/webui-risk-light.png" alt="Player Trust T and Dynamic Risk R Profile" width="100%" />
+      </picture>
       <p align="center"><sub><strong>Trust T / Dynamic Risk R Profile</strong> — Human-readable scoring explanations, cross-cluster <code>L3_WATCHLIST</code> gating, and non-coercive punishment sync</sub></p>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-ipdb-dark.png" alt="Global IPv4/IPv6 Intelligence and Shared-Network Dampening" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-ipdb-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-ipdb-light.png" />
+        <img src="docs/assets/screenshots/webui-ipdb-light.png" alt="Global IPv4/IPv6 Intelligence and Shared-Network Dampening" width="100%" />
+      </picture>
       <p align="center"><sub><strong>Global Dual-Stack IPDB</strong> — 96,890 live open-feed ranges with built-in Alibaba Cloud (<code>0.12×</code>), NetEase UU, XunYou &amp; CGNAT protection</sub></p>
     </td>
     <td width="50%" valign="top">
-      <img src="docs/assets/screenshots/webui-nodes-dark.png" alt="Operator Cluster Isolation and EigenTrust Credibility" width="100%" />
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-nodes-dark.png" />
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-nodes-light.png" />
+        <img src="docs/assets/screenshots/webui-nodes-light.png" alt="Operator Cluster Isolation and EigenTrust Credibility" width="100%" />
+      </picture>
       <p align="center"><sub><strong>Operator Clusters &amp; EigenTrust</strong> — 3 independent clusters, credibility bars, appeal survival rate, and one-click enrollment tokens</sub></p>
     </td>
   </tr>
 </table>
 
 <div align="center">
-  <img src="docs/assets/screenshots/webui-audit-dark.png" alt="RFC 9162 Merkle Transparency Audit Log and STH Verification" width="96%" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/webui-audit-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/screenshots/webui-audit-light.png" />
+    <img src="docs/assets/screenshots/webui-audit-light.png" alt="RFC 9162 Merkle Transparency Audit Log and STH Verification" width="96%" />
+  </picture>
   <p><sub><strong>RFC 9162 Merkle Transparency Audit Log</strong> — Append-only hash chain, Ed25519 Signed Tree Heads (STH), consistency proofs, and zero plaintext PII</sub></p>
 </div>
 

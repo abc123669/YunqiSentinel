@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference = 'light' | 'dark' | 'system';
 
 const STORAGE_KEY = 'ys_color_scheme';
 
@@ -16,11 +16,13 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 function readStoredPreference(): ThemePreference {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'light' || saved === 'dark' || saved === 'system') {
+      return saved;
+    }
   } catch {
-    // ignore
+    // ignore storage errors
   }
-  return 'system';
+  return 'light';
 }
 
 function applyThemeToDocument(pref: ThemePreference): void {
@@ -46,11 +48,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setPreferenceState(next);
     applyThemeToDocument(next);
     try {
-      if (next === 'system') {
-        localStorage.removeItem(STORAGE_KEY);
-      } else {
-        localStorage.setItem(STORAGE_KEY, next);
-      }
+      localStorage.setItem(STORAGE_KEY, next);
     } catch {
       // Theme still applies even if storage is blocked
     }
@@ -75,7 +73,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
         const next: ThemePreference =
-          e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'system';
+          e.newValue === 'light' || e.newValue === 'dark' || e.newValue === 'system'
+            ? e.newValue
+            : 'light';
         setPreferenceState(next);
         applyThemeToDocument(next);
       }

@@ -323,32 +323,32 @@ export function ReportsView({
           </div>
         ) : detail ? (
           <>
-            {/* Signature Verification Banner */}
+            {/* Calm Architectural Verification Header Strip */}
             {detail.bundle ? (
               <div
-                className={`callout ${
-                  detail.verification?.valid ? 'callout--accent' : 'callout--danger'
+                className={`verify-strip ${
+                  detail.verification?.valid ? 'verify-strip--valid' : 'verify-strip--invalid'
                 }`}
               >
                 {detail.verification?.valid ? (
-                  <CheckCircle2 size={18} className="callout-icon" aria-hidden="true" />
+                  <CheckCircle2 size={17} className="callout-icon" aria-hidden="true" />
                 ) : (
-                  <ShieldX size={18} className="callout-icon" aria-hidden="true" />
+                  <ShieldX size={17} className="callout-icon" aria-hidden="true" />
                 )}
                 <div className="callout-content">
                   <span className="callout-title">
                     {detail.verification?.valid ? t.reports.sigValid : t.reports.sigInvalid}
                   </span>
                   {detail.verification?.reason ? (
-                    <span className="mono" style={{ fontSize: 12 }}>
+                    <span className="mono" style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
                       {detail.verification.reason}
                     </span>
                   ) : null}
                 </div>
               </div>
             ) : (
-              <div className="callout callout--warn">
-                <ShieldAlert size={18} className="callout-icon" aria-hidden="true" />
+              <div className="verify-strip verify-strip--warn">
+                <ShieldAlert size={17} className="callout-icon" aria-hidden="true" />
                 <div className="callout-content">
                   <span className="callout-title">{t.reports.sigMissing}</span>
                 </div>
@@ -358,7 +358,7 @@ export function ReportsView({
             {/* Privileged Target Safeguard Warning */}
             {detail.report.targetIsPrivileged ? (
               <div className="callout callout--danger">
-                <ShieldAlert size={18} className="callout-icon" aria-hidden="true" />
+                <ShieldAlert size={17} className="callout-icon" aria-hidden="true" />
                 <div className="callout-content">
                   <span className="callout-title">{t.reports.privilegedWarnTitle}</span>
                   <span>{t.reports.privilegedWarnDesc}</span>
@@ -366,200 +366,186 @@ export function ReportsView({
               </div>
             ) : null}
 
-            {/* Core Report Metadata */}
-            <div className="panel">
-              <div className="panel-body">
-                <div className="chip-row">
-                  <ReportStatusBadge status={detail.report.status} />
-                  <SeverityBadge severity={detail.report.severity} />
-                  <EvidenceTierBadge tier={detail.report.evidenceTier} />
-                  {detail.report.targetIsPrivileged ? <PrivilegedTargetBadge /> : null}
-                </div>
+            {/* Clean Borderless Report Metadata Section */}
+            <div className="inspector-section inspector-section--first">
+              <div className="chip-row">
+                <ReportStatusBadge status={detail.report.status} />
+                <SeverityBadge severity={detail.report.severity} />
+                <EvidenceTierBadge tier={detail.report.evidenceTier} />
+                {detail.report.targetIsPrivileged ? <PrivilegedTargetBadge /> : null}
+              </div>
 
-                <div className="spec-grid">
-                  <div className="spec-item">
-                    <span className="spec-label">{t.common.player}</span>
-                    <span className="spec-value">
-                      <strong>{formatPlayerDisplay(detail.report.target).name}</strong>{' '}
-                      <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                        ({detail.report.target.uuid})
-                      </span>
-                    </span>
-                  </div>
-                  <div className="spec-item">
-                    <span className="spec-label">{t.common.reporter}</span>
-                    <span className="spec-value">
-                      {formatPlayerDisplay(detail.report.reporter).name}
-                    </span>
-                  </div>
-                  <div className="spec-item">
-                    <span className="spec-label">{t.common.category}</span>
-                    <span className="spec-value">
-                      {t.enums.category[detail.report.category] ?? detail.report.category}
-                    </span>
-                  </div>
-                  <div className="spec-item">
-                    <span className="spec-label">{t.common.cluster}</span>
-                    <span className="spec-value mono">
-                      {detail.report.operatorClusterId || '—'} · {detail.report.serverKeyId}
-                    </span>
-                  </div>
-                </div>
-
+              <div className="spec-grid">
                 <div className="spec-item">
-                  <span className="spec-label">{t.common.reason}</span>
-                  <span className="spec-value">{detail.report.reason || '—'}</span>
+                  <span className="spec-label">{t.common.player}</span>
+                  <span className="spec-value">
+                    <strong>{formatPlayerDisplay(detail.report.target).name}</strong>{' '}
+                    <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                      ({detail.report.target.uuid})
+                    </span>
+                  </span>
                 </div>
+                <div className="spec-item">
+                  <span className="spec-label">{t.common.reporter}</span>
+                  <span className="spec-value">
+                    {formatPlayerDisplay(detail.report.reporter).name}
+                  </span>
+                </div>
+                <div className="spec-item">
+                  <span className="spec-label">{t.common.category}</span>
+                  <span className="spec-value">
+                    {t.enums.category[detail.report.category] ?? detail.report.category}
+                  </span>
+                </div>
+                <div className="spec-item">
+                  <span className="spec-label">{t.common.cluster}</span>
+                  <span className="spec-value mono">
+                    {detail.report.operatorClusterId || '—'} · {detail.report.serverKeyId}
+                  </span>
+                </div>
+              </div>
+
+              <div className="spec-item">
+                <span className="spec-label">{t.common.reason}</span>
+                <span className="spec-value">{detail.report.reason || '—'}</span>
               </div>
             </div>
 
             {/* Cryptographic Bundle Metadata & Redacted Forensic Artifacts */}
             {detail.bundle ? (
-              <div className="panel">
-                <div className="panel-header">
-                  <h2 className="panel-title">{t.reports.bundleMeta}</h2>
+              <div className="inspector-section">
+                <div className="inspector-section-head">
+                  <h2 className="inspector-section-title">{t.reports.bundleMeta}</h2>
                   <span className="chip chip--mono">v{detail.bundle.bundleVersion}</span>
                 </div>
-                <div className="panel-body">
-                  <div className="spec-grid">
-                    <div className="spec-item">
-                      <span className="spec-label">{t.reports.bundleId}</span>
-                      <CopyHashButton value={detail.bundle.bundleId} full />
-                    </div>
-                    <div className="spec-item">
-                      <span className="spec-label">{t.reports.merkleRoot}</span>
-                      <CopyHashButton value={detail.bundle.artifactMerkleRoot} head={14} tail={8} />
-                    </div>
-                    <div className="spec-item">
-                      <span className="spec-label">{t.reports.bundleSha}</span>
-                      <CopyHashButton
-                        value={detail.verification?.bundleSha256 || detail.report.bundleSha256}
-                        head={14}
-                        tail={8}
-                      />
-                    </div>
-                    <div className="spec-item">
-                      <span className="spec-label">{t.reports.prevHash}</span>
-                      <CopyHashButton value={detail.bundle.prevServerBundleSha256} head={12} tail={6} />
-                    </div>
-                    <div className="spec-item">
-                      <span className="spec-label">{t.reports.timeWindow}</span>
-                      <span className="spec-value mono" style={{ fontSize: 12 }}>
-                        {formatEpochSec(detail.bundle.windowStartEpochSec, locale)} →{' '}
-                        {formatEpochSec(detail.bundle.windowEndEpochSec, locale)}
-                      </span>
-                    </div>
-                    <div className="spec-item">
-                      <span className="spec-label">Ed25519 Signature</span>
-                      <CopyHashButton value={detail.bundle.serverSignature} head={14} tail={8} />
-                    </div>
+
+                <div className="spec-grid">
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.bundleId}</span>
+                    <CopyHashButton value={detail.bundle.bundleId} full />
                   </div>
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.merkleRoot}</span>
+                    <CopyHashButton value={detail.bundle.artifactMerkleRoot} head={14} tail={8} />
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.bundleSha}</span>
+                    <CopyHashButton
+                      value={detail.verification?.bundleSha256 || detail.report.bundleSha256}
+                      head={14}
+                      tail={8}
+                    />
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.prevHash}</span>
+                    <CopyHashButton value={detail.bundle.prevServerBundleSha256} head={12} tail={6} />
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.timeWindow}</span>
+                    <span className="spec-value mono" style={{ fontSize: 12 }}>
+                      {formatEpochSec(detail.bundle.windowStartEpochSec, locale)} →{' '}
+                      {formatEpochSec(detail.bundle.windowEndEpochSec, locale)}
+                    </span>
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">Ed25519 Signature</span>
+                    <CopyHashButton value={detail.bundle.serverSignature} head={14} tail={8} />
+                  </div>
+                </div>
 
-                  {detail.bundle.summary ? (
-                    <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)' }}>
-                      {detail.bundle.summary}
-                    </p>
-                  ) : null}
+                {detail.bundle.summary ? (
+                  <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-secondary)' }}>
+                    {detail.bundle.summary}
+                  </p>
+                ) : null}
 
-                  <hr className="divider" />
-
-                  <strong style={{ fontSize: 12.5 }}>
+                <div className="inspector-section-head" style={{ paddingTop: 4 }}>
+                  <strong style={{ fontSize: 12.5, color: 'var(--ink-primary)' }}>
                     {t.reports.artifactsTitle} ({detail.bundle.artifacts?.length ?? 0})
                   </strong>
-
-                  {(detail.bundle.artifacts ?? []).map((art) => (
-                    <div
-                      key={art.id}
-                      style={{
-                        border: '1px solid var(--border-hairline)',
-                        borderRadius: 'var(--radius-md)',
-                        padding: 12,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      }}
-                    >
-                      <div className="toolbar-row">
-                        <div className="chip-row">
-                          <span className="mono" style={{ fontWeight: 600, fontSize: 12.5 }}>
-                            {art.id}
-                          </span>
-                          <span className="chip chip--mono">{art.mediaType}</span>
-                          <span className="chip chip--mono">{art.sizeBytes} B</span>
-                        </div>
-                        <CopyHashButton value={art.sha256Hex} head={10} tail={6} />
-                      </div>
-                      {art.redactedFields && art.redactedFields.length > 0 ? (
-                        <div className="chip-row">
-                          <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                            {t.reports.redactedFields}:
-                          </span>
-                          {art.redactedFields.map((field) => (
-                            <span key={field} className="chip chip--mono">
-                              {field}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      <pre className="code-block">{prettyJson(art.contentJson)}</pre>
-                    </div>
-                  ))}
                 </div>
+
+                {(detail.bundle.artifacts ?? []).map((art) => (
+                  <div key={art.id} className="artifact-card">
+                    <div className="toolbar-row">
+                      <div className="chip-row">
+                        <span className="mono" style={{ fontWeight: 600, fontSize: 12.5 }}>
+                          {art.id}
+                        </span>
+                        <span className="chip chip--mono">{art.mediaType}</span>
+                        <span className="chip chip--mono">{art.sizeBytes} B</span>
+                      </div>
+                      <CopyHashButton value={art.sha256Hex} head={10} tail={6} />
+                    </div>
+                    {art.redactedFields && art.redactedFields.length > 0 ? (
+                      <div className="chip-row">
+                        <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                          {t.reports.redactedFields}:
+                        </span>
+                        {art.redactedFields.map((field) => (
+                          <span key={field} className="chip chip--mono">
+                            {field}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+                    <pre className="code-block">{prettyJson(art.contentJson)}</pre>
+                  </div>
+                ))}
               </div>
             ) : null}
 
             {/* Recorded Reviewer Votes */}
-            <div className="panel">
-              <div className="panel-header">
-                <h2 className="panel-title">
+            <div className="inspector-section">
+              <div className="inspector-section-head">
+                <h2 className="inspector-section-title">
                   {t.reports.votesTitle} ({detail.votes?.length ?? 0})
                 </h2>
               </div>
-              <div className="panel-body">
-                {!detail.votes || detail.votes.length === 0 ? (
-                  <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                    {t.reports.noVotes}
-                  </span>
-                ) : (
-                  <ul className="ticker-list">
-                    {detail.votes.map((v) => (
-                      <li key={v.voteId} className="ticker-row" style={{ paddingInline: 0 }}>
-                        <div className="chip-row">
-                          <span
-                            className={`chip chip--mono ${
-                              v.decision === 'CONFIRM'
-                                ? 'chip--l4'
-                                : v.decision === 'REJECT'
-                                  ? 'chip--l0'
-                                  : 'chip--l3'
-                            }`}
-                          >
-                            {v.decision}
-                          </span>
-                          <SeverityBadge severity={v.recommendedSeverity} />
-                          <EvidenceTierBadge tier={v.verifiedTier} />
-                        </div>
-                        <div style={{ minInlineSize: 0 }}>
-                          <div className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                            {v.reviewerKeyId} ({v.reviewerClusterId})
-                          </div>
-                          <div style={{ fontSize: 12.5 }}>{v.rationale || '—'}</div>
-                        </div>
-                        <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                          {formatEpochSec(v.votedAtEpochSec, locale)}
+              {!detail.votes || detail.votes.length === 0 ? (
+                <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  {t.reports.noVotes}
+                </span>
+              ) : (
+                <ul className="ticker-list">
+                  {detail.votes.map((v) => (
+                    <li key={v.voteId} className="ticker-row" style={{ paddingInline: 0 }}>
+                      <div className="chip-row">
+                        <span
+                          className={`dot-badge mono ${
+                            v.decision === 'CONFIRM'
+                              ? 'dot-badge--l4'
+                              : v.decision === 'REJECT'
+                                ? 'dot-badge--l0'
+                                : 'dot-badge--l3'
+                          }`}
+                        >
+                          <span className="dot-badge-dot" aria-hidden="true" />
+                          {v.decision}
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+                        <SeverityBadge severity={v.recommendedSeverity} />
+                        <EvidenceTierBadge tier={v.verifiedTier} />
+                      </div>
+                      <div style={{ minInlineSize: 0 }}>
+                        <div className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                          {v.reviewerKeyId} ({v.reviewerClusterId})
+                        </div>
+                        <div style={{ fontSize: 12.5 }}>{v.rationale || '—'}</div>
+                      </div>
+                      <span className="mono" style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                        {formatEpochSec(v.votedAtEpochSec, locale)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             {/* Reviewer Quorum Vote Form */}
-            <div className="panel">
-              <div className="panel-header">
-                <h2 className="panel-title">
-                  <Vote size={15} aria-hidden="true" />
+            <div className="inspector-section">
+              <div className="inspector-section-head">
+                <h2 className="inspector-section-title">
+                  <Vote size={15} style={{ color: 'var(--ink-muted)' }} aria-hidden="true" />
                   {t.reports.voteFormTitle}
                 </h2>
                 {!identity ? (
@@ -568,12 +554,14 @@ export function ReportsView({
                     {t.topbar.signIn}
                   </button>
                 ) : (
-                  <span className="chip chip--accent chip--mono">
+                  <span className="dot-badge dot-badge--accent mono">
+                    <span className="dot-badge-dot" aria-hidden="true" />
                     {identity.displayName} · {identity.role}
                   </span>
                 )}
               </div>
-              <form className="panel-body" onSubmit={handleVoteSubmit}>
+
+              <form onSubmit={handleVoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {!identity ? (
                   <p style={{ margin: 0, fontSize: 12, color: 'var(--ink-muted)' }}>
                     {t.common.authRequiredHint}

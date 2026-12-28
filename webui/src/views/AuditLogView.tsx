@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   EyeOff,
   FileCode2,
   RefreshCw,
   Search,
-  ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
 import { sentinelApi } from '../api/client';
@@ -156,13 +154,13 @@ export function AuditLogView({ refreshSignal }: AuditLogViewProps) {
             </h2>
             {data ? (
               data.chainValid ? (
-                <span className="chip chip--l0">
-                  <CheckCircle2 size={12} aria-hidden="true" />
+                <span className="dot-badge dot-badge--l0">
+                  <span className="dot-badge-dot" aria-hidden="true" />
                   {t.audit.chainValid}
                 </span>
               ) : (
-                <span className="chip chip--l5">
-                  <ShieldAlert size={12} aria-hidden="true" />
+                <span className="dot-badge dot-badge--l5">
+                  <span className="dot-badge-dot" aria-hidden="true" />
                   {t.audit.chainInvalid}
                 </span>
               )

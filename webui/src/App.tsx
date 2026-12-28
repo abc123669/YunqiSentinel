@@ -9,10 +9,8 @@ import {
   Moon,
   Scale,
   Server,
-  Shield,
   ShieldCheck,
   Sun,
-  UserCheck,
   Users,
 } from 'lucide-react';
 import { sentinelApi, subscribeEventStream, type SseStatus } from './api/client';
@@ -44,6 +42,46 @@ const VALID_VIEWS: ViewId[] = [
 function readHashView(): ViewId {
   const cleaned = window.location.hash.replace(/^#\/?/, '').split('?')[0] as ViewId;
   return VALID_VIEWS.includes(cleaned) ? cleaned : 'overview';
+}
+
+/**
+ * Bespoke Architectural Cobalt Yunqi Cloud-Beacon Monogram (32x32)
+ */
+function YunqiBrandMark() {
+  return (
+    <div className="rail-brand-mark" aria-hidden="true">
+      <svg
+        width="32"
+        height="32"
+        viewBox="0 0 32 32"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <rect width="32" height="32" rx="8" fill="#2563EB" />
+        <rect
+          x="0.5"
+          y="0.5"
+          width="31"
+          height="31"
+          rx="7.5"
+          stroke="white"
+          strokeOpacity="0.16"
+        />
+        {/* Watchtower Beacon Diamond */}
+        <path
+          d="M16 6.25L21 11.25L16 16.25L11 11.25L16 6.25Z"
+          fill="white"
+        />
+        <circle cx="16" cy="11.25" r="1.65" fill="#2563EB" />
+        {/* Minimalist Geometric Cloud Crest */}
+        <path
+          d="M8.5 21.4C8.5 18.75 10.65 16.75 13.3 16.75C14.3 16.75 15.22 17.08 16 17.64C16.78 17.08 17.7 16.75 18.7 16.75C21.35 16.75 23.5 18.75 23.5 21.4C23.5 23.02 22.18 24.3 20.55 24.3H11.45C9.82 24.3 8.5 23.02 8.5 21.4Z"
+          fill="white"
+          fillOpacity="0.95"
+        />
+      </svg>
+    </div>
+  );
 }
 
 function ControlPlaneShell() {
@@ -131,48 +169,46 @@ function ControlPlaneShell() {
     {
       id: 'overview',
       label: t.nav.overview,
-      icon: <Activity size={16} aria-hidden="true" />,
+      icon: <Activity size={16} strokeWidth={1.9} aria-hidden="true" />,
     },
     {
       id: 'reports',
       label: t.nav.reports,
-      icon: <FileCheck2 size={16} aria-hidden="true" />,
+      icon: <FileCheck2 size={16} strokeWidth={1.9} aria-hidden="true" />,
       badge: health?.openReports,
     },
     {
       id: 'players',
       label: t.nav.players,
-      icon: <Users size={16} aria-hidden="true" />,
+      icon: <Users size={16} strokeWidth={1.9} aria-hidden="true" />,
     },
     {
       id: 'appeals',
       label: t.nav.appeals,
-      icon: <Scale size={16} aria-hidden="true" />,
+      icon: <Scale size={16} strokeWidth={1.9} aria-hidden="true" />,
       badge: health?.pendingAppeals,
     },
     {
       id: 'ipdb',
       label: t.nav.ipdb,
-      icon: <Globe size={16} aria-hidden="true" />,
+      icon: <Globe size={16} strokeWidth={1.9} aria-hidden="true" />,
     },
     {
       id: 'nodes',
       label: t.nav.nodes,
-      icon: <Server size={16} aria-hidden="true" />,
+      icon: <Server size={16} strokeWidth={1.9} aria-hidden="true" />,
       badge: health?.connectedServers,
     },
     {
       id: 'audit',
       label: t.nav.audit,
-      icon: <ShieldCheck size={16} aria-hidden="true" />,
+      icon: <ShieldCheck size={16} strokeWidth={1.9} aria-hidden="true" />,
     },
   ];
 
   const brandBlock = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minInlineSize: 0 }}>
-      <div className="rail-brand-mark" aria-hidden="true">
-        <Shield size={16} strokeWidth={2.3} />
-      </div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 11, minInlineSize: 0 }}>
+      <YunqiBrandMark />
       <div className="rail-brand-text">
         <span className="rail-brand-name">{t.appName}</span>
         <span className="rail-brand-sub truncate">{t.appSubtitle}</span>
@@ -205,7 +241,7 @@ function ControlPlaneShell() {
       </nav>
       <div className="rail-footer">
         <div className="rail-footer-row">
-          <span>{health?.hubName || 'sentinel-hub'}</span>
+          <span className="truncate">{health?.hubName || 'sentinel-hub'}</span>
           <span className="mono">{health ? `v${health.version}` : 'offline'}</span>
         </div>
         <div className="rail-footer-row">
@@ -226,9 +262,9 @@ function ControlPlaneShell() {
           : t.topbar.sseOffline;
 
   const themeOptions: { value: ThemePreference; label: string; icon: ReactNode }[] = [
-    { value: 'system', label: t.topbar.themeSystem, icon: <Monitor size={13} aria-hidden="true" /> },
     { value: 'light', label: t.topbar.themeLight, icon: <Sun size={13} aria-hidden="true" /> },
     { value: 'dark', label: t.topbar.themeDark, icon: <Moon size={13} aria-hidden="true" /> },
+    { value: 'system', label: t.topbar.themeSystem, icon: <Monitor size={13} aria-hidden="true" /> },
   ];
 
   return (
@@ -273,102 +309,106 @@ function ControlPlaneShell() {
           </div>
 
           <div className="topbar-controls">
-            {/* Live Hub STH Merkle Root Pill */}
-            <button
-              type="button"
-              className="status-pill-btn mono"
-              title={health?.rootHashHex || t.topbar.hubOffline}
-              onClick={() => navigateTo('audit')}
-            >
-              <ShieldCheck
-                size={14}
-                style={{ color: health ? 'var(--accent)' : 'var(--ink-muted)' }}
-                aria-hidden="true"
-              />
-              <span>
-                {t.topbar.sthLabel} #{health?.treeSize ?? 0}
+            {/* Quiet Typographic Sync & STH Merkle Telemetry (Zero Bordered Pills) */}
+            <div className="topbar-telemetry">
+              <span className="topbar-sync" title={sseLabel}>
+                <span
+                  className={`live-dot ${
+                    sseStatus === 'live'
+                      ? 'live-dot--live'
+                      : sseStatus === 'connecting' || sseStatus === 'reconnecting'
+                        ? 'live-dot--warn'
+                        : 'live-dot--err'
+                  }`}
+                />
+                <span>{sseLabel}</span>
               </span>
-              <span style={{ color: 'var(--ink-muted)' }}>
-                {health?.rootHashHex ? shortHash(health.rootHashHex, 6, 4) : '—'}
-              </span>
-            </button>
 
-            {/* Live SSE Stream Indicator */}
-            <span className="status-pill-btn" style={{ cursor: 'default' }} title={sseLabel}>
-              <span
-                className={`live-dot ${
-                  sseStatus === 'live'
-                    ? 'live-dot--live'
-                    : sseStatus === 'connecting' || sseStatus === 'reconnecting'
-                      ? 'live-dot--warn'
-                      : 'live-dot--err'
-                }`}
-              />
-              <span>{sseLabel}</span>
-            </span>
+              <span className="topbar-divider" aria-hidden="true" />
 
-            {/* Bilingual Language Switcher (Default: 中文) */}
-            <div className="segmented" role="group" aria-label="Language">
               <button
                 type="button"
-                className="segmented-btn"
-                aria-pressed={locale === 'zh'}
-                onClick={() => setLocale('zh')}
+                className="topbar-sth-link mono"
+                title={health?.rootHashHex || t.topbar.hubOffline}
+                onClick={() => navigateTo('audit')}
               >
-                中文
-              </button>
-              <button
-                type="button"
-                className="segmented-btn"
-                aria-pressed={locale === 'en'}
-                onClick={() => setLocale('en')}
-              >
-                EN
+                <ShieldCheck
+                  size={13}
+                  style={{ color: health ? 'var(--accent)' : 'var(--ink-muted)' }}
+                  aria-hidden="true"
+                />
+                <span>#{health?.treeSize ?? 0}</span>
+                <span style={{ color: 'var(--ink-muted)' }}>
+                  {health?.rootHashHex ? shortHash(health.rootHashHex, 6, 4) : '—'}
+                </span>
               </button>
             </div>
 
-            {/* 3-State Theme Control (System / Light / Dark) */}
-            <div
-              className="segmented"
-              role="group"
-              aria-label={`Theme (${resolvedTheme})`}
-            >
-              {themeOptions.map((opt) => (
+            {/* Unified Whisper-Quiet Language + 3-Way Theme Track */}
+            <div className="topbar-utility-track">
+              <div className="segmented" role="group" aria-label="Language">
                 <button
-                  key={opt.value}
                   type="button"
                   className="segmented-btn"
-                  aria-pressed={preference === opt.value}
-                  title={
-                    opt.value === 'system'
-                      ? `${opt.label} (${resolvedTheme})`
-                      : opt.label
-                  }
-                  onClick={() => setPreference(opt.value)}
+                  aria-pressed={locale === 'zh'}
+                  onClick={() => setLocale('zh')}
                 >
-                  {opt.icon}
-                  <span className="sr-only">{opt.label}</span>
+                  中文
                 </button>
-              ))}
+                <button
+                  type="button"
+                  className="segmented-btn"
+                  aria-pressed={locale === 'en'}
+                  onClick={() => setLocale('en')}
+                >
+                  EN
+                </button>
+              </div>
+
+              <span className="topbar-utility-sep" aria-hidden="true" />
+
+              <div
+                className="segmented"
+                role="group"
+                aria-label={`Theme (${resolvedTheme})`}
+              >
+                {themeOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="segmented-btn"
+                    aria-pressed={preference === opt.value}
+                    title={
+                      opt.value === 'system'
+                        ? `${opt.label} (${resolvedTheme})`
+                        : opt.label
+                    }
+                    onClick={() => setPreference(opt.value)}
+                  >
+                    {opt.icon}
+                    <span className="sr-only">{opt.label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Admin Token Sign-In / Identity Button */}
+            {/* Understated Account / Sign-In Button */}
             <button
               type="button"
-              className={`btn btn--sm ${identity ? 'btn--primary' : ''}`}
+              className={`btn btn--sm btn--account ${identity ? 'btn--account-active' : ''}`}
               onClick={openSignIn}
             >
               {identity ? (
                 <>
-                  <UserCheck size={14} aria-hidden="true" />
+                  <span className="live-dot live-dot--live" aria-hidden="true" />
                   <span>{identity.displayName}</span>
-                  <span className="mono" style={{ opacity: 0.85, fontSize: 11 }}>
+                  <span className="mono" style={{ color: 'var(--ink-muted)', fontSize: 11 }}>
                     {identity.role}
                   </span>
                 </>
               ) : (
                 <>
-                  <KeyRound size={14} aria-hidden="true" />
+                  <KeyRound size={13} style={{ color: 'var(--ink-muted)' }} aria-hidden="true" />
                   <span>{t.topbar.signIn}</span>
                 </>
               )}

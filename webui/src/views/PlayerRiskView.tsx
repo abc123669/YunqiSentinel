@@ -227,13 +227,19 @@ export function PlayerRiskView({
     {
       key: 'state',
       label: t.players.colState,
-      width: '80px',
+      width: '84px',
       nowrap: true,
       render: (p) =>
         p.revoked ? (
-          <span className="chip chip--accent">{t.players.revokedState}</span>
+          <span className="dot-badge dot-badge--accent">
+            <span className="dot-badge-dot" aria-hidden="true" />
+            {t.players.revokedState}
+          </span>
         ) : (
-          <span className="chip chip--l4">{t.players.activeState}</span>
+          <span className="dot-badge dot-badge--l4">
+            <span className="dot-badge-dot" aria-hidden="true" />
+            {t.players.activeState}
+          </span>
         ),
     },
     {
@@ -330,22 +336,18 @@ export function PlayerRiskView({
           <div className="panel-body">
             {/* Decoupled Trust (T) vs Dynamic Risk (R) Dual Meter */}
             <div className="split-grid-50-50">
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-hairline)',
-                  backgroundColor: 'var(--bg-inset)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
+              <div className="stat-tile">
                 <div className="meter-block">
                   <div className="meter-header">
                     <strong>{t.players.trustLabel}</strong>
-                    <span className="mono" style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent)' }}>
-                      {profile.trustScore.toFixed(1)} / 100
+                    <span
+                      className="tabular"
+                      style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em', color: 'var(--accent)' }}
+                    >
+                      {profile.trustScore.toFixed(1)}
+                      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-muted)' }}>
+                        {' '}/ 100
+                      </span>
                     </span>
                   </div>
                   <div className="meter-track">
@@ -354,28 +356,24 @@ export function PlayerRiskView({
                       style={{ width: `${Math.min(100, Math.max(0, profile.trustScore))}%` }}
                     />
                   </div>
-                  <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                     {t.players.trustDesc}
                   </span>
                 </div>
               </div>
 
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 'var(--radius-md)',
-                  border: '1px solid var(--border-hairline)',
-                  backgroundColor: 'var(--bg-inset)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
+              <div className="stat-tile">
                 <div className="meter-block">
                   <div className="meter-header">
                     <strong>{t.players.riskLabel}</strong>
-                    <span className="mono" style={{ fontSize: 18, fontWeight: 700 }}>
-                      {profile.dynamicRisk.toFixed(1)} / 100
+                    <span
+                      className="tabular"
+                      style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em' }}
+                    >
+                      {profile.dynamicRisk.toFixed(1)}
+                      <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-muted)' }}>
+                        {' '}/ 100
+                      </span>
                     </span>
                   </div>
                   <div className="meter-track">
@@ -384,7 +382,7 @@ export function PlayerRiskView({
                       style={{ width: `${Math.min(100, Math.max(0, profile.dynamicRisk))}%` }}
                     />
                   </div>
-                  <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                  <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                     {t.players.riskDesc}
                   </span>
                 </div>

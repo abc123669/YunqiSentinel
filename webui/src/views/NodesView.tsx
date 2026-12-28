@@ -7,7 +7,6 @@ import {
   Plus,
   RefreshCw,
   Server,
-  ShieldAlert,
   ShieldCheck,
   Terminal,
 } from 'lucide-react';
@@ -242,7 +241,7 @@ export function NodesView({
             style={{
               fontWeight: 650,
               whiteSpace: 'nowrap',
-              color: pct < 70 ? 'var(--lvl-4-fg)' : 'var(--accent)',
+              color: pct < 70 ? 'var(--lvl-4-fg)' : 'var(--ink-primary)',
             }}
           >
             {pct.toFixed(1)}%
@@ -253,24 +252,27 @@ export function NodesView({
     {
       key: 'flags',
       label: t.nodes.colFlags,
-      width: '122px',
+      width: '126px',
       nowrap: true,
       render: (s) => (
         <div className="chip-row">
           {s.steward ? (
-            <span className="chip chip--accent">
-              <ShieldCheck size={12} aria-hidden="true" />
+            <span className="dot-badge dot-badge--accent">
+              <span className="dot-badge-dot" aria-hidden="true" />
               {t.nodes.flagSteward}
             </span>
           ) : null}
           {s.slashed ? (
-            <span className="chip chip--l5">
-              <ShieldAlert size={12} aria-hidden="true" />
+            <span className="dot-badge dot-badge--l5">
+              <span className="dot-badge-dot" aria-hidden="true" />
               {t.nodes.flagSlashed}
             </span>
           ) : null}
           {!s.steward && !s.slashed ? (
-            <span className="chip">{t.nodes.flagActive}</span>
+            <span className="dot-badge dot-badge--l0">
+              <span className="dot-badge-dot" aria-hidden="true" />
+              {t.nodes.flagActive}
+            </span>
           ) : null}
         </div>
       ),
@@ -326,19 +328,25 @@ export function NodesView({
 
       {/* Operator Cluster Isolation Strip */}
       {clusters.length > 0 ? (
-        <section className="kpi-strip kpi-strip--auto" aria-label={t.nodes.clusterSummaryTitle}>
+        <section className="metrics-ribbon metrics-ribbon--auto" aria-label={t.nodes.clusterSummaryTitle}>
           {clusters.map((c) => (
-            <div key={c.clusterId} className="kpi-cell">
-              <span className="kpi-label">
+            <div key={c.clusterId} className="metric-slot">
+              <span className="metric-label">
                 <span className="mono truncate">{c.clusterId}</span>
                 {c.slashedCount > 0 ? (
-                  <span className="chip chip--l5">{c.slashedCount} SLASHED</span>
+                  <span className="dot-badge dot-badge--l5" style={{ fontSize: 11, padding: '1px 7px' }}>
+                    <span className="dot-badge-dot" aria-hidden="true" />
+                    {c.slashedCount} SLASHED
+                  </span>
                 ) : c.stewardCount > 0 ? (
-                  <span className="chip chip--accent">STEWARD</span>
+                  <span className="dot-badge dot-badge--accent" style={{ fontSize: 11, padding: '1px 7px' }}>
+                    <span className="dot-badge-dot" aria-hidden="true" />
+                    STEWARD
+                  </span>
                 ) : null}
               </span>
-              <span className="kpi-value">{c.nodes.length}</span>
-              <span className="kpi-meta mono">
+              <span className="metric-value">{c.nodes.length}</span>
+              <span className="metric-caption mono">
                 EigenTrust avg {c.avgCred.toFixed(1)}%
               </span>
             </div>

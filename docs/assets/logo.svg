@@ -1,66 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="YunqiSentinel Logo">
-  <title>YunqiSentinel — Emerald-Jade Sentinel Shield</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="YunqiSentinel Brand Monogram">
+  <title>YunqiSentinel — Cloud-Watchtower Architectural Monogram</title>
   <defs>
-    
-    <linearGradient id="ys-logo-rim" x1="18" y1="10" x2="110" y2="118" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#34D399"/>
-      <stop offset="48%" stop-color="#10B981"/>
-      <stop offset="100%" stop-color="#0A6E50"/>
+    <linearGradient id="ys-logo-bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#1E40AF"/>
     </linearGradient>
-    <linearGradient id="ys-logo-core" x1="64" y1="16" x2="64" y2="112" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#112A24"/>
-      <stop offset="60%" stop-color="#0B1B18"/>
-      <stop offset="100%" stop-color="#071311"/>
+    <linearGradient id="ys-logo-rim" x1="64" y1="8" x2="64" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#93C5FD" stop-opacity="0.40"/>
+      <stop offset="100%" stop-color="#1E3A8A" stop-opacity="0.18"/>
     </linearGradient>
-    <linearGradient id="ys-logo-cloud" x1="28" y1="68" x2="100" y2="96" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2DD4A3"/>
-      <stop offset="55%" stop-color="#6EE7B7"/>
-      <stop offset="100%" stop-color="#2DD4A3"/>
-    </linearGradient>
-    <linearGradient id="ys-logo-diamond" x1="64" y1="34" x2="64" y2="66" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ECFDF5"/>
-      <stop offset="100%" stop-color="#6EE7B7"/>
-    </linearGradient>
-    
   </defs>
-  <g>
-    
-    <!-- Outer subtle dark edge for crisp contrast on white & dark surfaces -->
-    <path d="M64 6 L112 24.5 L112 67.5 C112 91.5 91.5 110.2 64 122 C36.5 110.2 16 91.5 16 67.5 L16 24.5 Z"
-          fill="url(#ys-logo-rim)" stroke="#084C38" stroke-width="1.5" stroke-linejoin="miter"/>
+  <!-- Rounded-square Architectural Cobalt base (112x112, rx=26) -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#ys-logo-bg)"/>
+  <rect x="9" y="9" width="110" height="110" rx="25" fill="none" stroke="url(#ys-logo-rim)" stroke-width="1.5"/>
 
-    <!-- Top-left specular architectural bevel -->
-    <path d="M64 8.5 L109.5 26 L109.5 67 C109.5 89.6 90 107.4 64 119 C38 107.4 18.5 89.6 18.5 67 L18.5 26 Z"
-          fill="none" stroke="#A7F3D0" stroke-opacity="0.45" stroke-width="1.2"/>
+  <!-- Subtle architectural horizontal beacon sightlines -->
+  <line x1="29" y1="40" x2="39" y2="40" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="3.6" stroke-linecap="round"/>
+  <line x1="89" y1="40" x2="99" y2="40" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="3.6" stroke-linecap="round"/>
 
-    <!-- Inner recessed deep jade plate -->
-    <path d="M64 15.5 L103 30.5 L103 66.5 C103 85.8 86.2 101.4 64 111.5 C41.8 101.4 25 85.8 25 66.5 L25 30.5 Z"
-          fill="url(#ys-logo-core)" stroke="#1E6B55" stroke-width="1.2"/>
+  <!-- Centered Precision Diamond Beacon ('哨兵') -->
+  <polygon points="64,23 80,40 64,57 48,40" fill="none" stroke="#FFFFFF" stroke-width="5.6" stroke-linejoin="miter"/>
+  <polygon points="64,34.2 69.8,40 64,45.8 58.2,40" fill="#FFFFFF"/>
 
-    <!-- Subtle internal radar guide arc & Merkle branches -->
-    <circle cx="64" cy="51" r="21" fill="none" stroke="#2DD4A3" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="3 3"/>
-    <path d="M64 23 L64 34 M42 40 L51 45 M86 40 L77 45" stroke="#2DD4A3" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round"/>
-    <circle cx="64" cy="23" r="2.2" fill="#6EE7B7"/>
-    <circle cx="42" cy="40" r="2.1" fill="#2DD4A3"/>
-    <circle cx="86" cy="40" r="2.1" fill="#2DD4A3"/>
+  <!-- Upper Cloud-Stratum Horizon ('云栖' — cradling the beacon) -->
+  <path d="M 27 74 C 34 63.5 46 62.5 53.5 67.8 C 59 71.5 69 71.5 74.5 67.8 C 82 62.5 94 63.5 101 74"
+        fill="none" stroke="#FFFFFF" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <!-- Center Sentinel Merkle Diamond -->
-    <polygon points="64,34 80,50 64,66 48,50" fill="none" stroke="url(#ys-logo-diamond)" stroke-width="2.4" stroke-linejoin="miter"/>
-    <polygon points="64,41.5 72.5,50 64,58.5 55.5,50" fill="#2DD4A3"/>
-    <circle cx="64" cy="50" r="2.3" fill="#071311"/>
+  <!-- Lower Cloud-Stratum Horizon (layered tranquil foundation, C1-smooth cradle symmetry) -->
+  <path d="M 35 89.5 C 42.5 82.8 51.5 82.5 57.5 85.4 C 61 87.1 67 87.1 70.5 85.4 C 76.5 82.5 85.5 82.8 93 89.5"
+        fill="none" stroke="#FFFFFF" stroke-opacity="0.76" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
 
-    <!-- Precision horizontal radar ticks -->
-    <line x1="33" y1="50" x2="43" y2="50" stroke="#2DD4A3" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
-    <line x1="85" y1="50" x2="95" y2="50" stroke="#2DD4A3" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round"/>
-
-    <!-- Stylized Cloud-Horizon Crest ('云栖') — architectural layered ridge -->
-    <path d="M31 76.5 C36 70.5 44.5 69.5 51.5 73.5 C55.5 67.5 64 66 71.5 70 C77.5 66.8 86 67.8 92 73.5 L97 76.5"
-          fill="none" stroke="url(#ys-logo-cloud)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M37 85.5 C44.5 81 53.5 80.5 64 83.2 C74.5 80.5 83.5 81 91 85.5"
-          fill="none" stroke="#2DD4A3" stroke-opacity="0.72" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M47 94 L64 101.5 L81 94"
-          fill="none" stroke="#10B981" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    
-  </g>
+  <!-- Precision architectural base anchor -->
+  <line x1="52" y1="101" x2="76" y2="101" stroke="#FFFFFF" stroke-opacity="0.42" stroke-width="3.8" stroke-linecap="round"/>
 </svg>
