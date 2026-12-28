@@ -8,6 +8,11 @@ import {
   Terminal,
 } from 'lucide-react';
 import { sentinelApi, type SseStatus } from '../api/client';
+import {
+  GlassExpandable,
+  GlassGlowChart,
+  GlassSurface,
+} from '../components/LiquidGlass';
 import { useI18n } from '../i18n/I18nContext';
 import type {
   FederationReport,
@@ -76,7 +81,6 @@ export function OverviewView({
     void loadReports();
   }, [loadReports]);
 
-  // Refresh summary when live events arrive
   useEffect(() => {
     if (liveEvents.length > 0) {
       void loadReports();
@@ -96,6 +100,27 @@ export function OverviewView({
       }
     }
     return counts;
+  }, [reports]);
+
+  // Build 12-bucket activity curve from real report timestamps for the luminous YunqiGlass chart
+  const reportCurve = useMemo(() => {
+    const buckets = Array.from({ length: 12 }, () => 0);
+    if (reports.length === 0) return buckets;
+    const times = reports
+      .map((r) => r.createdAtEpochSec || 0)
+      .filter((ts) => ts > 0);
+    if (times.length === 0) {
+      buckets[11] = reports.length;
+      return buckets;
+    }
+    const minTs = Math.min(...times);
+    const maxTs = Math.max(...times);
+    const span = Math.max(1, maxTs - minTs);
+    for (const ts of times) {
+      const idx = Math.min(11, Math.floor(((ts - minTs) / span) * 11.99));
+      buckets[idx] = (buckets[idx] ?? 0) + 1;
+    }
+    return buckets;
   }, [reports]);
 
   const priorityCases = useMemo(() => {
@@ -192,11 +217,16 @@ export function OverviewView({
 
       {/* Quick Onboarding Banner when 0 servers registered */}
       {health && health.connectedServers === 0 ? (
-        <section className="onboarding-card" aria-label={t.overview.onboardingTitle}>
+        <GlassSurface
+          as="section"
+          className="onboarding-card"
+          radius={28}
+          ariaLabel={t.overview.onboardingTitle}
+        >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxInlineSize: '64ch' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Terminal size={16} style={{ color: 'var(--accent)' }} aria-hidden="true" />
-              <strong style={{ fontSize: 14, color: 'var(--ink-primary)' }}>
+              <strong style={{ fontSize: 14.5, color: 'var(--ink-primary)' }}>
                 {t.overview.onboardingTitle}
               </strong>
             </div>
@@ -212,11 +242,16 @@ export function OverviewView({
             {t.overview.onboardingCta}
             <ArrowRight size={14} aria-hidden="true" />
           </button>
-        </section>
+        </GlassSurface>
       ) : null}
 
-      {/* Unified Editorial Telemetry Ribbon — Single Elevated Card Divided by Hairlines */}
-      <section className="metrics-ribbon" aria-label="Federation telemetry summary">
+      {/* Unified Liquid Glass Telemetry Ribbon with Real SDF Optical Refraction */}
+      <GlassSurface
+        as="section"
+        className="metrics-ribbon"
+        radius={30}
+        ariaLabel="Federation telemetry summary"
+      >
         <div className="metric-slot">
           <span className="metric-label">{t.overview.kpiServers}</span>
           <span className="metric-value">
@@ -279,18 +314,18 @@ export function OverviewView({
             {health?.hubKeyId ? shortHash(health.hubKeyId, 10, 4) : '—'}
           </span>
         </div>
-      </section>
+      </GlassSurface>
 
-      {/* Asymmetric 64% / 36% Editorial Workspace */}
+      {/* Asymmetric 62% / 38% Liquid Glass Workspace */}
       <div className="overview-workspace">
-        {/* Left Primary Column (~64%): Priority Governance Docket */}
-        <section className="panel">
+        {/* Left Primary Column: Priority Governance Docket */}
+        <GlassSurface as="section" className="panel" radius={28}>
           <div className="panel-header">
             <div className="panel-title-group">
               <h2 className="panel-title">{t.overview.recentAlertsTitle}</h2>
               <p className="panel-subtitle">{t.overview.recentAlertsSub}</p>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <button
                 type="button"
                 className="btn btn--ghost btn--sm"
@@ -317,7 +352,7 @@ export function OverviewView({
             </div>
           ) : priorityCases.length === 0 ? (
             <div className="empty-state">
-              <ShieldCheck size={20} style={{ color: 'var(--accent)' }} aria-hidden="true" />
+              <ShieldCheck size={22} style={{ color: 'var(--accent)' }} aria-hidden="true" />
               <p className="empty-state-title">{t.common.noData}</p>
             </div>
           ) : (
@@ -381,12 +416,11 @@ export function OverviewView({
               })}
             </ul>
           )}
-        </section>
+        </GlassSurface>
 
-        {/* Right Secondary Column (~36%): Severity Breakdown + Activity Timeline */}
+        {/* Right Secondary Column: Luminous Severity Telemetry + Live Activity Stream */}
         <div className="overview-rail-col">
-          {/* Case Severity Breakdown — Single-Track Segmented Bar + Tabular Legend */}
-          <section className="panel">
+          <GlassSurface as="section" className="panel" radius={28}>
             <div className="panel-header">
               <div className="panel-title-group">
                 <h2 className="panel-title">{t.overview.distTitle}</h2>
@@ -394,13 +428,25 @@ export function OverviewView({
               </div>
               <span
                 className="tabular"
-                style={{ fontSize: 13, fontWeight: 650, color: 'var(--ink-secondary)' }}
+                style={{ fontSize: 15, fontWeight: 600, color: 'var(--accent)' }}
               >
                 {formatNumber(totalReports)}
               </span>
             </div>
 
             <div className="panel-body">
+              <GlassGlowChart
+                values={reportCurve}
+                color="#a8daff"
+                height={118}
+                ariaLabel={`${t.overview.distTitle}: ${totalReports}`}
+                axisLabels={[
+                  locale === 'zh' ? '较早' : 'Earlier',
+                  locale === 'zh' ? '近期趋势' : 'Activity Trend',
+                  locale === 'zh' ? '最新' : 'Latest',
+                ]}
+              />
+
               <div
                 className="segmented-bar"
                 role="img"
@@ -437,27 +483,41 @@ export function OverviewView({
                 })}
               </ul>
 
-              <hr className="divider" />
-
-              <div className="spec-grid" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
-                <div className="spec-item">
-                  <span className="spec-label">{t.reports.filterConfirmed}</span>
-                  <span className="spec-value tabular" style={{ fontSize: 16, fontWeight: 650 }}>
-                    {confirmedCount}
-                  </span>
+              <GlassExpandable label={locale === 'zh' ? '统计与账本详情' : 'Telemetry & Ledger Details'}>
+                <div
+                  className="spec-grid"
+                  style={{ gridTemplateColumns: 'repeat(2, 1fr)', paddingTop: 14 }}
+                >
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.filterConfirmed}</span>
+                    <span className="spec-value tabular" style={{ fontSize: 16, fontWeight: 620 }}>
+                      {confirmedCount}
+                    </span>
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">{t.reports.filterOverturned}</span>
+                    <span className="spec-value tabular" style={{ fontSize: 16, fontWeight: 620 }}>
+                      {overturnedCount}
+                    </span>
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">Merkle STH</span>
+                    <span className="spec-value mono" style={{ fontSize: 12 }}>
+                      {health?.rootHashHex ? shortHash(health.rootHashHex, 10, 6) : '—'}
+                    </span>
+                  </div>
+                  <div className="spec-item">
+                    <span className="spec-label">Hub Ed25519</span>
+                    <span className="spec-value mono" style={{ fontSize: 12 }}>
+                      {health?.hubKeyId ? shortHash(health.hubKeyId, 10, 6) : '—'}
+                    </span>
+                  </div>
                 </div>
-                <div className="spec-item">
-                  <span className="spec-label">{t.reports.filterOverturned}</span>
-                  <span className="spec-value tabular" style={{ fontSize: 16, fontWeight: 650 }}>
-                    {overturnedCount}
-                  </span>
-                </div>
-              </div>
+              </GlassExpandable>
             </div>
-          </section>
+          </GlassSurface>
 
-          {/* Live Activity Timeline — Clean Vertical Hairline Stream */}
-          <section className="panel">
+          <GlassSurface as="section" className="panel" radius={28}>
             <div className="panel-header">
               <div className="panel-title-group">
                 <h2 className="panel-title">{t.overview.tickerTitle}</h2>
@@ -503,7 +563,7 @@ export function OverviewView({
                 ))}
               </ul>
             )}
-          </section>
+          </GlassSurface>
         </div>
       </div>
     </>

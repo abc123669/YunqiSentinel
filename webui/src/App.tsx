@@ -15,10 +15,17 @@ import {
 } from 'lucide-react';
 import { sentinelApi, subscribeEventStream, type SseStatus } from './api/client';
 import { AuthDialog } from './components/AuthDialog';
+import {
+  AuroraSkyCanvas,
+  GlassSurface,
+  SpringSegmentedControl,
+  type SpringSegmentOption,
+} from './components/LiquidGlass';
 import { MobileDrawer } from './components/MobileDrawer';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider, useTheme, type ThemePreference } from './context/ThemeContext';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
+import type { Locale } from './i18n/translations';
 import type { HubHealthResponse, LiveSecurityEvent } from './types/api';
 import { shortHash } from './utils/format';
 import { AppealsView } from './views/AppealsView';
@@ -44,38 +51,20 @@ function readHashView(): ViewId {
   return VALID_VIEWS.includes(cleaned) ? cleaned : 'overview';
 }
 
-/**
- * Bespoke Architectural Cobalt Yunqi Cloud-Beacon Monogram (32x32)
- */
-function YunqiBrandMark() {
+function YunqiGlassBrandMark() {
   return (
-    <div className="rail-brand-mark" aria-hidden="true">
+    <div className="brand-mark" aria-hidden="true">
       <svg
-        width="32"
-        height="32"
+        width="24"
+        height="24"
         viewBox="0 0 32 32"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <rect width="32" height="32" rx="8" fill="#2563EB" />
-        <rect
-          x="0.5"
-          y="0.5"
-          width="31"
-          height="31"
-          rx="7.5"
-          stroke="white"
-          strokeOpacity="0.16"
-        />
-        {/* Watchtower Beacon Diamond */}
+        <path d="M16 5.5L21.4 10.9L16 16.3L10.6 10.9L16 5.5Z" fill="#bddcff" />
+        <circle cx="16" cy="10.9" r="1.7" fill="#090f26" />
         <path
-          d="M16 6.25L21 11.25L16 16.25L11 11.25L16 6.25Z"
-          fill="white"
-        />
-        <circle cx="16" cy="11.25" r="1.65" fill="#2563EB" />
-        {/* Minimalist Geometric Cloud Crest */}
-        <path
-          d="M8.5 21.4C8.5 18.75 10.65 16.75 13.3 16.75C14.3 16.75 15.22 17.08 16 17.64C16.78 17.08 17.7 16.75 18.7 16.75C21.35 16.75 23.5 18.75 23.5 21.4C23.5 23.02 22.18 24.3 20.55 24.3H11.45C9.82 24.3 8.5 23.02 8.5 21.4Z"
+          d="M7.8 21.6C7.8 18.8 10.1 16.7 13 16.7C14.1 16.7 15.1 17.05 16 17.65C16.9 17.05 17.9 16.7 19 16.7C21.9 16.7 24.2 18.8 24.2 21.6C24.2 23.3 22.8 24.7 21.1 24.7H10.9C9.2 24.7 7.8 23.3 7.8 21.6Z"
           fill="white"
           fillOpacity="0.95"
         />
@@ -118,7 +107,6 @@ function ControlPlaneShell() {
   const loadHealthRef = useRef(loadHealth);
   loadHealthRef.current = loadHealth;
 
-  // Initial health load + periodic 30s heartbeat (decoupled from locale/theme)
   useEffect(() => {
     void loadHealthRef.current();
     const timer = window.setInterval(() => {
@@ -127,7 +115,6 @@ function ControlPlaneShell() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Subscribe to real-time Hub SSE stream once on mount (stable across locale/theme switches)
   useEffect(() => {
     return subscribeEventStream(
       (evt) => {
@@ -139,7 +126,6 @@ function ControlPlaneShell() {
     );
   }, []);
 
-  // Sync browser back/forward hash changes
   useEffect(() => {
     const onHashChange = () => setActiveView(readHashView());
     window.addEventListener('hashchange', onHashChange);
@@ -169,54 +155,96 @@ function ControlPlaneShell() {
     {
       id: 'overview',
       label: t.nav.overview,
-      icon: <Activity size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <Activity size={15} strokeWidth={1.9} aria-hidden="true" />,
     },
     {
       id: 'reports',
       label: t.nav.reports,
-      icon: <FileCheck2 size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <FileCheck2 size={15} strokeWidth={1.9} aria-hidden="true" />,
       badge: health?.openReports,
     },
     {
       id: 'players',
       label: t.nav.players,
-      icon: <Users size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <Users size={15} strokeWidth={1.9} aria-hidden="true" />,
     },
     {
       id: 'appeals',
       label: t.nav.appeals,
-      icon: <Scale size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <Scale size={15} strokeWidth={1.9} aria-hidden="true" />,
       badge: health?.pendingAppeals,
     },
     {
       id: 'ipdb',
       label: t.nav.ipdb,
-      icon: <Globe size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <Globe size={15} strokeWidth={1.9} aria-hidden="true" />,
     },
     {
       id: 'nodes',
       label: t.nav.nodes,
-      icon: <Server size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <Server size={15} strokeWidth={1.9} aria-hidden="true" />,
       badge: health?.connectedServers,
     },
     {
       id: 'audit',
       label: t.nav.audit,
-      icon: <ShieldCheck size={16} strokeWidth={1.9} aria-hidden="true" />,
+      icon: <ShieldCheck size={15} strokeWidth={1.9} aria-hidden="true" />,
     },
   ];
 
+  const navSpringOptions: SpringSegmentOption<ViewId>[] = navItems.map((item) => ({
+    value: item.id,
+    label: item.label,
+    icon: item.icon,
+    badge: item.badge,
+  }));
+
+  const localeOptions: SpringSegmentOption<Locale>[] = [
+    { value: 'zh', label: '中文' },
+    { value: 'en', label: 'EN' },
+  ];
+
+  const themeOptions: SpringSegmentOption<ThemePreference>[] = [
+    {
+      value: 'light',
+      label: <Sun size={13} aria-hidden="true" />,
+      title: t.topbar.themeLight,
+      ariaLabel: t.topbar.themeLight,
+    },
+    {
+      value: 'dark',
+      label: <Moon size={13} aria-hidden="true" />,
+      title: t.topbar.themeDark,
+      ariaLabel: t.topbar.themeDark,
+    },
+    {
+      value: 'system',
+      label: <Monitor size={13} aria-hidden="true" />,
+      title: `${t.topbar.themeSystem} (${resolvedTheme})`,
+      ariaLabel: t.topbar.themeSystem,
+    },
+  ];
+
+  const sseLabel =
+    sseStatus === 'live'
+      ? t.topbar.sseLive
+      : sseStatus === 'connecting'
+        ? t.topbar.sseConnecting
+        : sseStatus === 'reconnecting'
+          ? t.topbar.sseReconnecting
+          : t.topbar.sseOffline;
+
   const brandBlock = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 11, minInlineSize: 0 }}>
-      <YunqiBrandMark />
-      <div className="rail-brand-text">
-        <span className="rail-brand-name">{t.appName}</span>
-        <span className="rail-brand-sub truncate">{t.appSubtitle}</span>
+    <div className="brand-lockup">
+      <YunqiGlassBrandMark />
+      <div className="brand-text">
+        <span className="brand-name">{t.appName}</span>
+        <span className="brand-sub truncate">{t.appSubtitle}</span>
       </div>
     </div>
   );
 
-  const railNavContent = (
+  const mobileNavContent = (
     <>
       <div className="rail-section-label">{t.navSection}</div>
       <nav aria-label={t.navSection} style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -252,42 +280,14 @@ function ControlPlaneShell() {
     </>
   );
 
-  const sseLabel =
-    sseStatus === 'live'
-      ? t.topbar.sseLive
-      : sseStatus === 'connecting'
-        ? t.topbar.sseConnecting
-        : sseStatus === 'reconnecting'
-          ? t.topbar.sseReconnecting
-          : t.topbar.sseOffline;
-
-  const themeOptions: { value: ThemePreference; label: string; icon: ReactNode }[] = [
-    { value: 'light', label: t.topbar.themeLight, icon: <Sun size={13} aria-hidden="true" /> },
-    { value: 'dark', label: t.topbar.themeDark, icon: <Moon size={13} aria-hidden="true" /> },
-    { value: 'system', label: t.topbar.themeSystem, icon: <Monitor size={13} aria-hidden="true" /> },
-  ];
-
   return (
-    <div className="workbench-shell">
-      {/* Desktop Fixed Left Operations Rail */}
-      <aside className="ops-rail ops-rail--desktop">
-        <div className="rail-brand">{brandBlock}</div>
-        {railNavContent}
-      </aside>
+    <>
+      <AuroraSkyCanvas theme={resolvedTheme} />
 
-      {/* Mobile Native <dialog> Navigation Drawer (< 900px) */}
-      <MobileDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        brand={brandBlock}
-      >
-        {railNavContent}
-      </MobileDrawer>
-
-      {/* Right Main Column */}
-      <div className="workbench-main">
-        <header className="status-topbar">
-          <div className="topbar-left">
+      <div className="glass-shell">
+        {/* Floating Liquid Glass Command Bar */}
+        <GlassSurface as="header" className="glass-command-bar" radius={28}>
+          <div className="command-left">
             <button
               type="button"
               className="mobile-menu-trigger"
@@ -297,19 +297,10 @@ function ControlPlaneShell() {
             >
               <Menu size={17} aria-hidden="true" />
             </button>
-
-            <div className="topbar-title-group">
-              <h1 className="topbar-title" title={t.nav[activeView]}>
-                {t.nav[activeView]}
-              </h1>
-              <span className="topbar-subtitle" title={t.navSubtitle[activeView]}>
-                {t.navSubtitle[activeView]}
-              </span>
-            </div>
+            {brandBlock}
           </div>
 
-          <div className="topbar-controls">
-            {/* Quiet Typographic Sync & STH Merkle Telemetry (Zero Bordered Pills) */}
+          <div className="command-right">
             <div className="topbar-telemetry">
               <span className="topbar-sync" title={sseLabel}>
                 <span
@@ -344,55 +335,22 @@ function ControlPlaneShell() {
               </button>
             </div>
 
-            {/* Unified Whisper-Quiet Language + 3-Way Theme Track */}
-            <div className="topbar-utility-track">
-              <div className="segmented" role="group" aria-label="Language">
-                <button
-                  type="button"
-                  className="segmented-btn"
-                  aria-pressed={locale === 'zh'}
-                  onClick={() => setLocale('zh')}
-                >
-                  中文
-                </button>
-                <button
-                  type="button"
-                  className="segmented-btn"
-                  aria-pressed={locale === 'en'}
-                  onClick={() => setLocale('en')}
-                >
-                  EN
-                </button>
-              </div>
+            <SpringSegmentedControl
+              options={localeOptions}
+              value={locale}
+              onChange={setLocale}
+              ariaLabel="Language"
+              size="sm"
+            />
 
-              <span className="topbar-utility-sep" aria-hidden="true" />
+            <SpringSegmentedControl
+              options={themeOptions}
+              value={preference}
+              onChange={setPreference}
+              ariaLabel={`Theme (${resolvedTheme})`}
+              size="sm"
+            />
 
-              <div
-                className="segmented"
-                role="group"
-                aria-label={`Theme (${resolvedTheme})`}
-              >
-                {themeOptions.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className="segmented-btn"
-                    aria-pressed={preference === opt.value}
-                    title={
-                      opt.value === 'system'
-                        ? `${opt.label} (${resolvedTheme})`
-                        : opt.label
-                    }
-                    onClick={() => setPreference(opt.value)}
-                  >
-                    {opt.icon}
-                    <span className="sr-only">{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Understated Account / Sign-In Button */}
             <button
               type="button"
               className={`btn btn--sm btn--account ${identity ? 'btn--account-active' : ''}`}
@@ -408,14 +366,46 @@ function ControlPlaneShell() {
                 </>
               ) : (
                 <>
-                  <KeyRound size={13} style={{ color: 'var(--ink-muted)' }} aria-hidden="true" />
+                  <KeyRound size={13} style={{ color: 'var(--accent)' }} aria-hidden="true" />
                   <span>{t.topbar.signIn}</span>
                 </>
               )}
             </button>
           </div>
-        </header>
+        </GlassSurface>
 
+        {/* Floating Spring-Physics Liquid Glass Navigation Dock */}
+        <nav className="glass-nav-dock" aria-label={t.navSection}>
+          <SpringSegmentedControl
+            options={navSpringOptions}
+            value={activeView}
+            onChange={(v) => navigateTo(v)}
+            ariaLabel={t.navSection}
+            size="nav"
+            refract
+          />
+        </nav>
+
+        {/* Current View Title & Hub Metadata */}
+        <div className="view-heading-bar">
+          <div>
+            <h1 className="view-title">{t.nav[activeView]}</h1>
+            <p className="view-subtitle">{t.navSubtitle[activeView]}</p>
+          </div>
+          <div className="view-hub-meta mono">
+            <span>{health?.hubName || 'sentinel-hub'}</span>
+            <span>·</span>
+            <span>{health ? `v${health.version}` : 'offline'}</span>
+            {health?.hubKeyId ? (
+              <>
+                <span>·</span>
+                <span>{shortHash(health.hubKeyId, 10, 4)}</span>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Main Workspace */}
         <main className="workbench-content">
           {activeView === 'overview' ? (
             <OverviewView
@@ -464,6 +454,15 @@ function ControlPlaneShell() {
         </main>
       </div>
 
+      {/* Mobile Native <dialog> Navigation Drawer (< 960px) */}
+      <MobileDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        brand={brandBlock}
+      >
+        {mobileNavContent}
+      </MobileDrawer>
+
       {/* Global Native <dialog> Admin Sign-In */}
       <AuthDialog />
 
@@ -483,7 +482,7 @@ function ControlPlaneShell() {
           ))}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }
 

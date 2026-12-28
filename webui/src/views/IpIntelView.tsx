@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { ApiError, sentinelApi } from '../api/client';
 import { ResponsiveTable, type TableColumn } from '../components/ResponsiveTable';
+import { GlassSurface } from '../components/LiquidGlass';
 import { IpCategoryBadge } from '../components/StatusBadges';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../i18n/I18nContext';
@@ -178,7 +179,7 @@ export function IpIntelView() {
   return (
     <>
       {/* Instant Lookup Bar + Test Presets */}
-      <section className="panel">
+      <GlassSurface as="section" className="panel" radius={28}>
         <div className="panel-body">
           <form className="search-bar" onSubmit={handleSubmit}>
             <div className="search-input-wrap">
@@ -228,11 +229,11 @@ export function IpIntelView() {
             </div>
           ) : null}
         </div>
-      </section>
+      </GlassSurface>
 
       {/* Detailed IP Risk Verdict Card */}
       {verdict ? (
-        <section className="panel">
+        <GlassSurface as="section" className="panel" radius={28}>
           <div className="panel-header">
             <div className="chip-row">
               <h2 className="panel-title">
@@ -372,11 +373,11 @@ export function IpIntelView() {
               </div>
             </div>
           </div>
-        </section>
+        </GlassSurface>
       ) : null}
 
       {/* IPDB Inventory Editorial Telemetry Ribbon */}
-      <section className="metrics-ribbon metrics-ribbon--4col" aria-label={t.ipdb.feedsTitle}>
+      <GlassSurface as="section" className="metrics-ribbon metrics-ribbon--4col" radius={30} ariaLabel={t.ipdb.feedsTitle}>
         <div className="metric-slot">
           <span className="metric-label">{t.ipdb.statTotal}</span>
           <span className="metric-value">
@@ -401,7 +402,7 @@ export function IpIntelView() {
             {feedsData ? formatNumber(feedsData.asnEntries) : '—'}
           </span>
         </div>
-      </section>
+      </GlassSurface>
 
       {/* Feed Inventory Table */}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

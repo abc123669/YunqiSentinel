@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ApiError, sentinelApi } from '../api/client';
 import { ModalDialog } from '../components/ModalDialog';
+import { GlassSurface } from '../components/LiquidGlass';
 import { ResponsiveTable, type TableColumn } from '../components/ResponsiveTable';
 import { CopyHashButton } from '../components/StatusBadges';
 import { useAuth } from '../context/AuthContext';
@@ -328,7 +329,7 @@ export function NodesView({
 
       {/* Operator Cluster Isolation Strip */}
       {clusters.length > 0 ? (
-        <section className="metrics-ribbon metrics-ribbon--auto" aria-label={t.nodes.clusterSummaryTitle}>
+        <GlassSurface as="section" className="metrics-ribbon metrics-ribbon--auto" radius={30} ariaLabel={t.nodes.clusterSummaryTitle}>
           {clusters.map((c) => (
             <div key={c.clusterId} className="metric-slot">
               <span className="metric-label">
@@ -351,7 +352,7 @@ export function NodesView({
               </span>
             </div>
           ))}
-        </section>
+        </GlassSurface>
       ) : null}
 
       {error ? (

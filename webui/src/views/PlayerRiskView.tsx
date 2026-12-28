@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { ApiError, sentinelApi } from '../api/client';
 import { ModalDialog } from '../components/ModalDialog';
+import { GlassSurface } from '../components/LiquidGlass';
 import { ResponsiveTable, type TableColumn } from '../components/ResponsiveTable';
 import {
   CopyHashButton,
@@ -304,7 +305,7 @@ export function PlayerRiskView({
 
       {/* Decoupled Trust (T) vs Dynamic Risk (R) Profile Card */}
       {profile ? (
-        <section className="panel">
+        <GlassSurface as="section" className="panel" radius={28}>
           <div className="panel-header">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div className="chip-row">
@@ -480,7 +481,7 @@ export function PlayerRiskView({
               </div>
             </div>
           </div>
-        </section>
+        </GlassSurface>
       ) : !lookupLoading ? (
         <div className="panel">
           <div className="empty-state">

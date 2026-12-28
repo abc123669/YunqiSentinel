@@ -9,6 +9,7 @@ import {
   Vote,
 } from 'lucide-react';
 import { ApiError, sentinelApi } from '../api/client';
+import { SpringSegmentedControl } from '../components/LiquidGlass';
 import { ModalDialog } from '../components/ModalDialog';
 import { ResponsiveTable, type TableColumn } from '../components/ResponsiveTable';
 import {
@@ -255,20 +256,14 @@ export function ReportsView({
   return (
     <>
       <div className="toolbar-row">
-        <div className="filter-tabs" role="tablist" aria-label={t.reports.tableAria}>
-          {filterTabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={filter === tab.key}
-              className="filter-tab"
-              onClick={() => setFilter(tab.key)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <SpringSegmentedControl
+          options={filterTabs.map((tab) => ({ value: tab.key, label: tab.label }))}
+          value={filter}
+          onChange={(v) => setFilter(v)}
+          ariaLabel={t.reports.tableAria}
+          size="md"
+          refract
+        />
 
         <button type="button" className="btn btn--sm" onClick={() => void loadReports()}>
           <RefreshCw size={13} aria-hidden="true" />

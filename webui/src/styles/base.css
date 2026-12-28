@@ -1,6 +1,6 @@
-/* ==========================================================================
-   YunqiSentinel — Base Layout, Shell, Native <dialog>, & Responsive Tables
-   ========================================================================== */
+/* ============================================================================
+   YunqiSentinel · Apple Liquid Glass Base, Optical Surfaces & Floating Shell
+   ============================================================================ */
 
 *,
 *::before,
@@ -12,44 +12,65 @@ html,
 body {
   margin: 0;
   padding: 0;
-  min-height: 100%;
-  background-color: var(--bg-canvas);
+  min-height: 100svh;
+  background: var(--bg-base);
   color: var(--ink-primary);
-  font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.55;
+  font: 14.5px/1.55 var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
+#root {
+  position: relative;
+  min-height: 100svh;
 }
 
-a {
-  color: var(--accent);
-  text-decoration: none;
+/* Shared Fixed Generative Aurora Sky Canvas */
+#sky {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  pointer-events: none;
 }
 
-a:hover {
-  text-decoration: underline;
+/* Authentic YunqiGlass Liquid Glass Material */
+.glass {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-panel);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(300px at var(--x, -50%) var(--y, 0%), var(--glass-specular), transparent);
+  z-index: -1;
 }
 
-/* Tabular & Monospace Precision Utilities */
-.mono,
-code,
-pre {
+/* Real SDF Optical Refraction Lens Canvas */
+.glass-lens {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Typography utilities */
+.mono {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
 .tabular {
@@ -57,195 +78,568 @@ pre {
 }
 
 .truncate {
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-inline-size: 0;
+  white-space: nowrap;
 }
 
 .sr-only {
   position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
+  width: 1px;
+  height: 1px;
   padding: 0;
   margin: -1px;
-  border: 0;
   overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition:
+    transform 0.35s var(--ease-bounce),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    color 0.2s ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.91);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+/* ============================================================================
+   Floating Apple Liquid Glass Control Plane Shell
+   ============================================================================ */
+
+.glass-shell {
+  width: min(1340px, 100%);
+  margin: 0 auto;
+  padding: 22px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Floating Top Command Header */
+.glass-command-bar {
+  border-radius: 28px;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.command-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, rgba(114, 178, 255, 0.42), rgba(103, 86, 237, 0.36));
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.65),
+    inset 0 -1px 2px rgba(168, 218, 255, 0.35),
+    0 6px 18px rgba(7, 13, 35, 0.35);
+  flex-shrink: 0;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.brand-name {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
+  color: var(--ink-primary);
+}
+
+.brand-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.25;
+}
+
+.command-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.topbar-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--glass-hairline);
+}
+
+.topbar-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
   white-space: nowrap;
 }
 
-/* ==========================================================================
-   Workbench Shell: Tactile Warm Stone Rail + Clean Architectural Topbar
-   ========================================================================== */
-
-.workbench-shell {
-  display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  min-block-size: 100svh;
+.topbar-divider {
+  width: 1px;
+  height: 14px;
+  background: var(--glass-hairline-strong);
 }
 
-.ops-rail {
-  position: sticky;
-  inset-block-start: 0;
-  block-size: 100svh;
+.topbar-sth-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+}
+
+.topbar-sth-link:hover {
+  background: var(--glass-bg-hover);
+  color: var(--ink-primary);
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.live-dot--live {
+  background: var(--tone-ok);
+  box-shadow: 0 0 8px var(--tone-ok);
+}
+
+.live-dot--warn {
+  background: var(--tone-warn);
+  box-shadow: 0 0 8px var(--tone-warn);
+}
+
+.live-dot--err {
+  background: var(--tone-danger);
+  box-shadow: 0 0 8px var(--tone-danger);
+}
+
+/* Floating Spring-Physics Navigation Dock (Desktop) */
+.glass-nav-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.glass-nav-dock {
+  flex: 1 1 auto;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.glass-nav-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.view-heading-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 2px 8px;
+  flex-wrap: wrap;
+}
+
+.view-title {
+  margin: 0;
+  font-size: clamp(22px, 2.4vw, 28px);
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  color: var(--ink-primary);
+}
+
+.view-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+.view-hub-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* Interruptible Physics Spring Segmented Control */
+.spring-seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px;
+  border-radius: 50px;
+  background: var(--glass-bg-subtle);
+  box-shadow: inset 0 0 0 1px var(--glass-hairline);
+  isolation: isolate;
+}
+
+.spring-seg.glass {
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow-sm);
+}
+
+.spring-seg--nav {
+  padding: 6px;
+  display: flex;
+  width: 100%;
+}
+
+.spring-seg--nav .spring-seg-btn {
+  flex: 1 1 auto;
+  height: 44px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.spring-seg--md {
+  padding: 5px;
+}
+
+.spring-seg--md .spring-seg-btn {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.spring-seg--sm {
+  padding: 3px;
+}
+
+.spring-seg--sm .spring-seg-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 520;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.spring-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  border-radius: 40px;
+  background: var(--pill-bg);
+  box-shadow: var(--pill-shadow);
+  z-index: -1;
+  pointer-events: none;
+  transform-origin: center center;
+  will-change: transform, width;
+  opacity: 0;
+}
+
+.spring-seg--nav .spring-pill {
+  top: 6px;
+  bottom: 6px;
+}
+
+.spring-seg--sm .spring-pill {
+  top: 3px;
+  bottom: 3px;
+}
+
+.spring-seg-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 40px;
+  color: var(--ink-secondary);
+  z-index: 1;
+}
+
+.spring-seg-btn:hover {
+  color: var(--ink-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.spring-seg-btn.is-active {
+  color: var(--pill-ink);
+  font-weight: 600;
+}
+
+.spring-seg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.spring-seg-btn.is-active .spring-seg-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: var(--pill-ink);
+}
+
+/* Smooth grid-template-rows Expandable Drawer (YunqiGlass.html #more / #details) */
+.glass-expandable {
+  margin-top: 18px;
+  border-top: 1px solid var(--glass-hairline);
+}
+
+.glass-expand-trigger {
+  width: 100%;
+  padding: 15px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 520;
+  color: var(--ink-secondary);
+  border-radius: 0;
+  text-align: left;
+}
+
+.glass-expand-trigger:hover {
+  color: var(--ink-primary);
+  background: none;
+}
+
+.glass-expand-chevron {
+  transition: transform 0.35s ease;
+  flex-shrink: 0;
+}
+
+.glass-expand-trigger[aria-expanded='true'] .glass-expand-chevron {
+  transform: rotate(180deg);
+}
+
+.glass-expand-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.46s var(--ease-drawer);
+}
+
+.glass-expand-body.is-open {
+  grid-template-rows: 1fr;
+}
+
+.glass-expand-inner {
+  overflow: hidden;
+}
+
+/* Luminous Glowing Canvas Chart (YunqiGlass.html #plot) */
+.glass-chart-wrap {
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-rail);
-  border-inline-end: 1px solid var(--border-hairline);
-  z-index: 20;
+  gap: 8px;
+}
+
+.glass-chart-canvas {
+  display: block;
+  width: 100%;
+}
+
+.glass-chart-axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main Content Stack */
+.workbench-content {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-inline-size: 0;
+}
+
+/* Mobile Menu Trigger & Native Dialog Drawer */
+.mobile-menu-trigger {
+  display: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  background: var(--btn-bg);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.38);
+}
+
+.mobile-menu-trigger:hover {
+  background: var(--btn-bg-hover);
+}
+
+dialog.mobile-drawer {
+  margin: 0;
+  padding: 14px;
+  border: none;
+  background: transparent;
+  width: min(330px, 90vw);
+  max-width: 90vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  color: var(--ink-primary);
+}
+
+dialog.mobile-drawer::backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.mobile-drawer-sheet {
+  height: 100%;
+  border-radius: 28px;
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  gap: 14px;
   overflow-y: auto;
 }
 
 .rail-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  min-block-size: var(--topbar-height);
-  padding: 14px 16px;
-  flex-shrink: 0;
-}
-
-.rail-brand-mark {
-  display: grid;
-  place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: var(--radius-md);
-  flex-shrink: 0;
-  overflow: hidden;
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.24),
-    0 2px 6px -1px rgba(37, 99, 235, 0.18);
-}
-
-.rail-brand-text {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  gap: 1px;
-}
-
-.rail-brand-name {
-  font-size: 14.5px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.18;
-  color: var(--ink-primary);
-}
-
-.rail-brand-sub {
-  font-size: 11px;
-  color: var(--ink-muted);
-  letter-spacing: 0.01em;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--glass-hairline);
 }
 
 .rail-section-label {
-  padding: 12px 18px 6px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--ink-muted);
+  padding: 0 8px;
 }
 
 .rail-nav {
   list-style: none;
   margin: 0;
-  padding: 4px 10px 12px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  flex: 1;
+  gap: 6px;
 }
 
 .rail-nav-btn {
-  position: relative;
   width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8.5px 11px;
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: 13px;
+  padding: 11px 14px;
+  border-radius: 16px;
+  font-size: 14px;
   font-weight: 500;
-  text-align: start;
-  cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.rail-nav-btn svg {
-  color: var(--ink-muted);
-  flex-shrink: 0;
-  transition: color var(--transition-fast);
+  color: var(--ink-secondary);
+  text-align: left;
 }
 
 .rail-nav-btn:hover {
-  background-color: var(--bg-hover);
+  background: var(--glass-bg-hover);
   color: var(--ink-primary);
-}
-
-.rail-nav-btn:hover svg {
-  color: var(--ink-secondary);
 }
 
 .rail-nav-btn[aria-current='page'] {
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
+  background: var(--pill-bg);
+  box-shadow: var(--pill-shadow);
+  color: var(--pill-ink);
   font-weight: 600;
-  box-shadow: var(--shadow-nav);
-}
-
-.rail-nav-btn[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: 7px;
-  inset-block-end: 7px;
-  inline-size: 3px;
-  border-radius: 0 3px 3px 0;
-  background-color: var(--accent);
-}
-
-.rail-nav-btn[aria-current='page'] svg {
-  color: var(--accent);
 }
 
 .rail-nav-label {
   flex: 1;
-  min-inline-size: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .rail-nav-count {
-  font-family: var(--font-sans);
-  font-variant-numeric: tabular-nums;
   font-size: 11.5px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  color: var(--ink-muted);
-  background-color: transparent;
-}
-
-.rail-nav-btn[aria-current='page'] .rail-nav-count {
-  background-color: var(--accent-subtle);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
   color: var(--accent);
 }
 
 .rail-footer {
   margin-top: auto;
-  padding: 14px 16px;
-  border-block-start: 1px solid var(--border-hairline);
+  padding-top: 12px;
+  border-top: 1px solid var(--glass-hairline);
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 11.5px;
+  gap: 6px;
+  font-size: 12px;
   color: var(--ink-muted);
 }
 
@@ -256,597 +650,46 @@ pre {
   gap: 8px;
 }
 
-/* Main Column + Quiet Editorial Topbar */
-.workbench-main {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  background-color: var(--bg-canvas);
-}
-
-.status-topbar {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 15;
-  min-block-size: var(--topbar-height);
-  padding: 10px 26px;
-  background-color: var(--bg-topbar);
-  backdrop-filter: blur(12px);
-  border-block-end: 1px solid var(--border-hairline);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  flex-wrap: wrap;
-}
-
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-inline-size: 0;
-  flex: 1 1 200px;
-}
-
-.topbar-title-group {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-inline-size: 0;
-  flex: 1 1 auto;
-}
-
-.topbar-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.22;
-  color: var(--ink-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topbar-subtitle {
-  font-size: 12px;
-  color: var(--ink-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-inline-size: 100%;
-}
-
-.topbar-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.topbar-controls > * {
-  flex-shrink: 0;
-}
-
-.topbar-telemetry {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-
-.topbar-sync {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-secondary);
-  white-space: nowrap;
-}
-
-.topbar-divider {
-  inline-size: 1px;
-  block-size: 14px;
-  background-color: var(--border-strong);
-  opacity: 0.7;
-  flex-shrink: 0;
-}
-
-.topbar-sth-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-}
-
-.topbar-sth-link:hover {
-  background-color: var(--bg-hover);
-  color: var(--ink-primary);
-}
-
-.topbar-utility-track {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px;
-  border-radius: var(--radius-md);
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-hairline);
-}
-
-.topbar-utility-sep {
-  inline-size: 1px;
-  block-size: 14px;
-  background-color: var(--border-hairline);
-  margin-inline: 1px;
-}
-
-@media (min-width: 1024px) {
-  .status-topbar {
-    flex-wrap: nowrap;
-  }
-
-  .topbar-left {
-    flex: 1 1 0;
-    min-inline-size: 0;
-  }
-
-  .topbar-controls {
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-  }
-}
-
-.mobile-menu-trigger {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 34px;
-  block-size: 34px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-hairline);
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-  cursor: pointer;
-  box-shadow: var(--shadow-card);
-}
-
-.mobile-menu-trigger:hover {
-  background-color: var(--bg-hover);
-}
-
-.workbench-content {
-  padding: 24px 26px 48px;
-  max-inline-size: 1440px;
-  inline-size: 100%;
-  margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-@media (max-width: 900px) {
-  .workbench-shell {
-    grid-template-columns: 1fr;
-  }
-
-  .ops-rail--desktop {
-    display: none;
+/* Responsive Shell Breakpoints */
+@media (max-width: 960px) {
+  .glass-shell {
+    padding: 14px 14px 44px;
+    gap: 16px;
   }
 
   .mobile-menu-trigger {
     display: inline-flex;
   }
 
-  .workbench-content {
-    padding: 16px 14px 36px;
-    gap: 16px;
-  }
-
-  .status-topbar {
-    padding: 10px 14px;
+  .glass-nav-dock {
+    display: none;
   }
 
   .topbar-telemetry {
-    gap: 8px;
-  }
-}
-
-/* ==========================================================================
-   Native Modal <dialog> — Modern Web Guidance Compliant
-   NEVER set display unconditionally on dialog; scope to dialog[open]!
-   MANDATORY overscroll-behavior: contain on dialog:modal & dialog::backdrop!
-   ========================================================================== */
-
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background-color: var(--backdrop);
-  backdrop-filter: blur(3px);
-}
-
-dialog.ys-dialog {
-  padding: 0;
-  margin: auto;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-xl);
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-modal);
-  max-inline-size: min(760px, calc(100vw - 28px));
-  inline-size: 100%;
-  max-block-size: min(88svh, 900px);
-  overflow: hidden;
-}
-
-dialog.ys-dialog--wide {
-  max-inline-size: min(960px, calc(100vw - 28px));
-}
-
-dialog.ys-dialog--narrow {
-  max-inline-size: min(460px, calc(100vw - 28px));
-}
-
-dialog.ys-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.ys-dialog[open] {
-    animation: ys-dialog-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  @keyframes ys-dialog-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.985);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-  }
-}
-
-.ys-dialog-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 24px 16px;
-  border-block-end: 1px solid var(--border-hairline);
-  background-color: var(--bg-surface);
-  flex-shrink: 0;
-}
-
-.ys-dialog-title {
-  margin: 0;
-  font-size: 16.5px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  color: var(--ink-primary);
-}
-
-.ys-dialog-subtitle {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: var(--ink-secondary);
-}
-
-.ys-dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 30px;
-  block-size: 30px;
-  border-radius: var(--radius-md);
-  border: 0;
-  background-color: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
-}
-
-.ys-dialog-close:hover {
-  background-color: var(--bg-subtle);
-  color: var(--ink-primary);
-}
-
-.ys-dialog-body {
-  padding: 20px 24px 24px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.ys-dialog-footer {
-  padding: 14px 24px;
-  border-block-start: 1px solid var(--border-hairline);
-  background-color: var(--bg-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-/* Native <dialog> Mobile Navigation Drawer (< 900px) */
-dialog.mobile-drawer {
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  max-inline-size: none;
-  max-block-size: none;
-  inline-size: min(280px, 84vw);
-  block-size: 100svh;
-  overflow: hidden;
-}
-
-dialog.mobile-drawer[open] {
-  display: flex;
-}
-
-.mobile-drawer-sheet {
-  inline-size: 100%;
-  block-size: 100svh;
-  display: flex;
-  flex-direction: column;
-  background-color: var(--bg-rail);
-  border-inline-end: 1px solid var(--border-hairline);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.mobile-drawer[open] .mobile-drawer-sheet {
-    animation: ys-drawer-slide 190ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  @keyframes ys-drawer-slide {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(0);
-    }
-  }
-}
-
-/* ==========================================================================
-   Semantic Responsive Tables — Modern Web Guidance Compliant
-   container-type: inline-size + sticky thead + @container (width < 640px)
-   ========================================================================== */
-
-.table-wrapper {
-  overflow: auto;
-  max-inline-size: 100%;
-  max-block-size: min(640px, 74vh);
-  container-type: inline-size;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-lg);
-  background-color: var(--bg-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.table-wrapper:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.ys-table {
-  inline-size: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: 13px;
-  text-align: start;
-}
-
-.ys-table caption {
-  text-align: start;
-  padding: 12px 16px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-  border-block-end: 1px solid var(--border-hairline);
-  background-color: var(--bg-surface);
-}
-
-.ys-table thead {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 2;
-}
-
-.ys-table thead th {
-  padding: 10px 10px;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--ink-muted);
-  background-color: var(--bg-subtle);
-  border-block-end: 1px solid var(--border-hairline);
-  white-space: nowrap;
-  text-align: start;
-}
-
-.ys-table tbody tr {
-  transition: background-color var(--transition-fast);
-}
-
-.ys-table tbody tr.is-clickable {
-  cursor: pointer;
-}
-
-.ys-table tbody tr:hover td,
-.ys-table tbody tr:hover th {
-  background-color: var(--bg-hover);
-}
-
-.ys-table tbody th,
-.ys-table tbody td {
-  padding: 11px 10px;
-  border-block-end: 1px solid var(--border-hairline);
-  vertical-align: middle;
-  background-color: var(--bg-surface);
-  color: var(--ink-primary);
-}
-
-.ys-table thead th:first-child,
-.ys-table tbody th:first-child {
-  padding-inline-start: 14px;
-}
-
-.ys-table thead th:last-child,
-.ys-table tbody td:last-child {
-  padding-inline-end: 14px;
-}
-
-.ys-table tbody th {
-  position: sticky;
-  inset-inline-start: 0;
-  z-index: 1;
-  font-weight: 600;
-  text-align: start;
-}
-
-.ys-table tbody tr:last-child th,
-.ys-table tbody tr:last-child td {
-  border-block-end: 0;
-}
-
-.ys-table .col-align-end {
-  text-align: end;
-}
-
-.ys-table .col-nowrap {
-  white-space: nowrap;
-}
-
-.cell-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.cell-sub {
-  font-size: 11.5px;
-  color: var(--ink-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-@container (width >= 640px) {
-  .ys-table--fixed {
-    table-layout: fixed;
-    inline-size: 100%;
-    min-inline-size: var(--table-min-width, 0);
-  }
-}
-
-/* Container-Query Stacked Card Transformation (< 640px) */
-@container (width < 640px) {
-  .ys-table colgroup {
     display: none;
   }
 
-  .ys-table--fixed {
-    table-layout: auto;
-    min-inline-size: 0;
+  .glass-command-bar {
+    padding: 12px 14px;
+    border-radius: 22px;
   }
+}
 
-  .ys-table,
-  .ys-table thead,
-  .ys-table tbody,
-  .ys-table tr,
-  .ys-table th,
-  .ys-table td {
-    display: block;
-  }
-
-  .ys-table thead {
+@media (max-width: 560px) {
+  .brand-sub {
     display: none;
   }
 
-  .ys-table tbody {
-    padding: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+  .command-right {
+    gap: 6px;
   }
+}
 
-  .ys-table tbody tr {
-    border: 1px solid var(--border-hairline);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background-color: var(--bg-surface);
-  }
-
-  .ys-table tbody th {
-    position: sticky;
-    inset-block-start: 0;
-    inset-inline-start: auto;
-    z-index: 2;
-    background-color: var(--bg-subtle);
-    border-block-end: 1px solid var(--border-hairline);
-    padding: 10px 12px;
-  }
-
-  .ys-table tbody td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8.5px 12px;
-    border-block-end: 1px dashed var(--border-hairline);
-    text-align: end;
-    min-inline-size: 0;
-  }
-
-  .ys-table tbody td > * {
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-
-  .ys-table tbody td .cell-stack {
-    align-items: flex-end;
-  }
-
-  .ys-table tbody td:last-child {
-    border-block-end: 0;
-  }
-
-  .ys-table tbody td::before {
-    content: attr(data-label);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ink-muted);
-    text-align: start;
-    flex-shrink: 0;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

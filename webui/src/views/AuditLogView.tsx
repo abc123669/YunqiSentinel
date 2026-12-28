@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { sentinelApi } from '../api/client';
 import { ModalDialog } from '../components/ModalDialog';
+import { GlassSurface } from '../components/LiquidGlass';
 import { ResponsiveTable, type TableColumn } from '../components/ResponsiveTable';
 import { CopyHashButton } from '../components/StatusBadges';
 import { useI18n } from '../i18n/I18nContext';
@@ -145,7 +146,7 @@ export function AuditLogView({ refreshSignal }: AuditLogViewProps) {
   return (
     <>
       {/* Signed Tree Head (STH) Cryptographic Panel */}
-      <section className="panel">
+      <GlassSurface as="section" className="panel" radius={28}>
         <div className="panel-header">
           <div className="chip-row">
             <h2 className="panel-title">
@@ -211,7 +212,7 @@ export function AuditLogView({ refreshSignal }: AuditLogViewProps) {
             </span>
           )}
         </div>
-      </section>
+      </GlassSurface>
 
       {/* Zero-PII Guarantee Notice */}
       <div className="callout callout--accent">

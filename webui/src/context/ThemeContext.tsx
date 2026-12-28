@@ -2,46 +2,47 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-const STORAGE_KEY = 'ys_color_scheme';
-
 interface ThemeContextValue {
   preference: ThemePreference;
   systemDark: boolean;
   resolvedTheme: 'light' | 'dark';
-  setPreference: (pref: ThemePreference) => void;
+  setPreference: (next: ThemePreference) => void;
 }
+
+const STORAGE_KEY = 'ys_color_scheme';
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-function readStoredPreference(): ThemePreference {
+function readInitialPreference(): ThemePreference {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark' || saved === 'system') {
       return saved;
     }
   } catch {
-    // ignore storage errors
+    // Ignore storage restriction
   }
-  return 'light';
+  return 'dark';
 }
 
 function applyThemeToDocument(pref: ThemePreference): void {
+  const root = document.documentElement;
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
   if (pref === 'system') {
-    if (meta) meta.setAttribute('content', 'light dark');
-    document.documentElement.removeAttribute('data-theme');
+    root.removeAttribute('data-theme');
+    meta?.setAttribute('content', 'dark light');
   } else {
-    if (meta) meta.setAttribute('content', pref);
-    document.documentElement.setAttribute('data-theme', pref);
+    root.setAttribute('data-theme', pref);
+    meta?.setAttribute('content', pref);
   }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference);
+  const [preference, setPreferenceState] = useState<ThemePreference>(readInitialPreference);
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false,
+      : true,
   );
 
   const setPreference = (next: ThemePreference) => {
@@ -58,7 +59,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     applyThemeToDocument(preference);
   }, [preference]);
 
-  // Listen to OS color-scheme changes without removing a user-pinned override
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -68,14 +68,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Sync across tabs via storage event
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
         const next: ThemePreference =
           e.newValue === 'light' || e.newValue === 'dark' || e.newValue === 'system'
             ? e.newValue
-            : 'light';
+            : 'dark';
         setPreferenceState(next);
         applyThemeToDocument(next);
       }

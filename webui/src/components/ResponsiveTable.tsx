@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { GlassSurface } from './LiquidGlass';
 
 export interface TableColumn<T> {
   key: string;
@@ -33,13 +34,16 @@ export function ResponsiveTable<T>({
   minTableWidth,
 }: ResponsiveTableProps<T>) {
   if (rows.length === 0 && emptyState) {
-    return <div className="panel">{emptyState}</div>;
+    return (
+      <GlassSurface className="panel" radius={28}>
+        {emptyState}
+      </GlassSurface>
+    );
   }
 
   const hasExplicitWidths = columns.some((c) => Boolean(c.width));
   const useFixed = fixedLayout || hasExplicitWidths;
 
-  // Expose column labels as CSS custom properties (--label-1..N) alongside data-label
   const tableVars: Record<string, string> = {};
   columns.forEach((col, idx) => {
     tableVars[`--label-${idx + 1}`] = `"${col.label.replace(/"/g, '\\"')}"`;
@@ -56,58 +60,60 @@ export function ResponsiveTable<T>({
   };
 
   return (
-    <div tabIndex={0} role="region" aria-label={ariaLabel} className="table-wrapper">
-      <table
-        className={useFixed ? 'ys-table ys-table--fixed' : 'ys-table'}
-        style={tableVars as CSSProperties}
-      >
-        {caption ? <caption>{caption}</caption> : null}
-        {hasExplicitWidths ? (
-          <colgroup>
-            {columns.map((col) => (
-              <col key={col.key} style={col.width ? { width: col.width } : undefined} />
-            ))}
-          </colgroup>
-        ) : null}
-        <thead>
-          <tr>
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                scope="col"
-                className={col.alignEnd ? 'col-align-end' : undefined}
-              >
-                {col.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr
-              key={rowKey(row)}
-              className={onRowClick ? 'is-clickable' : undefined}
-              onClick={onRowClick ? () => onRowClick(row) : undefined}
-            >
-              {columns.map((col, idx) =>
-                idx === 0 ? (
-                  <th key={col.key} scope="row" className={cellClass(col)}>
-                    {col.render(row)}
-                  </th>
-                ) : (
-                  <td
-                    key={col.key}
-                    data-label={col.label}
-                    className={cellClass(col)}
-                  >
-                    {col.render(row)}
-                  </td>
-                ),
-              )}
+    <GlassSurface className="table-wrapper" radius={28} ariaLabel={ariaLabel}>
+      <div tabIndex={0} role="region" aria-label={ariaLabel} style={{ overflowX: 'auto' }}>
+        <table
+          className={useFixed ? 'ys-table ys-table--fixed' : 'ys-table'}
+          style={tableVars as CSSProperties}
+        >
+          {caption ? <caption>{caption}</caption> : null}
+          {hasExplicitWidths ? (
+            <colgroup>
+              {columns.map((col) => (
+                <col key={col.key} style={col.width ? { width: col.width } : undefined} />
+              ))}
+            </colgroup>
+          ) : null}
+          <thead>
+            <tr>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  scope="col"
+                  className={col.alignEnd ? 'col-align-end' : undefined}
+                >
+                  {col.label}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr
+                key={rowKey(row)}
+                className={onRowClick ? 'is-clickable' : undefined}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+              >
+                {columns.map((col, idx) =>
+                  idx === 0 ? (
+                    <th key={col.key} scope="row" className={cellClass(col)}>
+                      {col.render(row)}
+                    </th>
+                  ) : (
+                    <td
+                      key={col.key}
+                      data-label={col.label}
+                      className={cellClass(col)}
+                    >
+                      {col.render(row)}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </GlassSurface>
   );
 }
