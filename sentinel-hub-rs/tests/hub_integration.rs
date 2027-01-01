@@ -642,6 +642,76 @@ async fn full_lifecycle_crypto_recusal_appeals_tamper_breaker_and_merkle() {
 }
 
 #[tokio::test]
+async fn metadata_and_same_name_accounts_do_not_supply_corroboration() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = HubConfig::for_test(dir.path()).unwrap();
+    cfg.review_quorum = 2;
+    let server = SentinelHubServer::start(cfg).await.unwrap();
+    let base = server.base_url();
+    let creds = server.service().bootstrap_credentials().unwrap().clone();
+    let client = http_client();
+    let node = enroll_server(
+        &client, &base, &creds.owner_token, "Evidence", "cluster-evidence", GovernanceRole::MemberServer,
+    ).await;
+    let weak = PlayerIdentity {
+        namespace: IdentityNamespace::MojangOnline,
+        uuid: uuid::Uuid::new_v4().to_string(),
+        username: "SharedName".into(),
+        local_server_id: String::new(),
+    };
+    let strong = PlayerIdentity { uuid: uuid::Uuid::new_v4().to_string(), ..weak.clone() };
+    for (target, metadata) in [(&weak, true), (&strong, false)] {
+        let mut bundle = build_signed_bundle(
+            &node, target, IncidentCategory::TntAbuse, Severity::Critical, false, "Claim",
+        );
+        bundle.artifacts[0].id = "report-metadata".into();
+        // Same forensic event is a bystander for the first account and direct evidence for the second.
+        let content = json!([{"causeId": strong.canonical_key(), "action": "TNT_PRIME"}]).to_string();
+        bundle.artifacts.push(EvidenceArtifact {
+            id: "forensic-records".into(),
+            media_type: "application/json".into(),
+            sha256_hex: sha256_hex(content.as_bytes()),
+            size_bytes: content.len() as i64,
+            redacted_fields: vec![],
+            content_json: Some(content),
+        });
+        bundle.artifact_merkle_root = compute_artifact_merkle_root(&bundle.artifacts);
+        bundle.server_signature = None;
+        let bytes = canonical_signable_bytes(&bundle).unwrap();
+        bundle.server_signature = Some(ed25519::sign(&node.key_pair, EVIDENCE_DOMAIN, &bytes).unwrap());
+        let body = json!({"target":target, "bundle":bundle, "evidenceTier":"E3_CORROBORATED"}).to_string();
+        let sub: ReportSubmissionResponse = post_signed(&client, &base, &node, "/api/v1/reports", &body)
+            .await.json().await.unwrap();
+        assert_eq!(sub.report.evidence_tier, if metadata { EvidenceTier::E0Assertion } else { EvidenceTier::E1Telemetry });
+        for (token, status) in [
+            (&creds.reviewer_token, ReportStatus::UnderReview),
+            (&creds.owner_token, ReportStatus::Confirmed),
+        ] {
+            let vote: VoteSubmissionResponse = client
+                .post(format!("{base}/api/v1/reports/{}/vote", sub.report.report_id))
+                .bearer_auth(token)
+                .json(&json!({"decision":"CONFIRM", "verifiedTier":"E3_CORROBORATED"}))
+                .send().await.unwrap().json().await.unwrap();
+            assert_eq!(vote.report.status, status);
+            let lookup = server.service().evaluate_player_risk(&target.uuid, None).await.unwrap();
+            if metadata || status == ReportStatus::UnderReview {
+                assert_eq!(lookup.profile.dynamic_risk, 0.0);
+                assert_eq!(lookup.profile.active_strike_count, 0);
+            } else {
+                assert_eq!(vote.report.evidence_tier, EvidenceTier::E2PeerVerified);
+                assert!(lookup.profile.dynamic_risk > 0.0);
+            }
+            if metadata {
+                assert_eq!(vote.report.evidence_tier, EvidenceTier::E0Assertion);
+            }
+        }
+    }
+    assert!(server.service().evaluate_player_risk("SharedName", None).await.is_err());
+    assert_eq!(server.service().get_signed_intel_feed().await.unwrap().0.entry_count, 1);
+    server.stop().await;
+}
+
+#[tokio::test]
 async fn single_rogue_server_capped_at_l2_and_ipdb_evasion_privacy_and_restart() {
     let dir = tempfile::tempdir().unwrap();
     let cfg = HubConfig::for_test(dir.path()).unwrap();
@@ -709,6 +779,9 @@ async fn single_rogue_server_capped_at_l2_and_ipdb_evasion_privacy_and_restart()
         .await
         .unwrap();
     assert_eq!(risk.reports.len(), 6);
+    assert_eq!(risk.profile.dynamic_risk, 0.0);
+    assert_eq!(risk.profile.active_strike_count, 0);
+    assert_eq!(risk.profile.wanted_level, WantedLevel::L0Clean);
     assert!(risk.profile.federated_risk <= 44.0);
     assert!(risk.profile.wanted_level.level() <= WantedLevel::L2Caution.level());
 
@@ -1577,6 +1650,20 @@ async fn signed_intel_feed_etag_offline_exclusion_overturn_and_path_prefix_routi
         "Legacy v1.0.0 prefixed signing path must remain compatible"
     );
 
+    let pending = server.service().get_signed_intel_feed().await.unwrap().0;
+    assert_eq!(pending.entry_count, 0, "OPEN reports must not enter the feed");
+    for report_id in ["rpt_feed_online", "rpt_feed_offline"] {
+        let vote: VoteSubmissionResponse = client
+            .post(format!("{prefixed_base}/api/v1/reports/{report_id}/vote"))
+            .bearer_auth(&creds.reviewer_token)
+            .json(&json!({"decision":"CONFIRM", "verifiedTier":"E2_PEER_VERIFIED"}))
+            .send().await.unwrap().json().await.unwrap();
+        assert_eq!(vote.report.status, ReportStatus::Confirmed);
+        assert_eq!(vote.report.evidence_tier, EvidenceTier::E2PeerVerified);
+    }
+    let local = server.service().evaluate_player_risk(&offline_player.uuid, None).await.unwrap();
+    assert!(local.profile.local_risk > 0.0);
+
     // 3. Fetch signed intel feed: MUST contain ONLY online_griefer, NEVER offline_player!
     let feed_after_submit: SignedIntelFeed = client
         .get(format!("{prefixed_base}/api/v1/intel/feed"))
@@ -1605,6 +1692,8 @@ async fn signed_intel_feed_etag_offline_exclusion_overturn_and_path_prefix_routi
         .json()
         .await
         .unwrap();
+    let appealed = server.service().get_signed_intel_feed().await.unwrap().0;
+    assert_eq!(appealed.entry_count, 0, "APPEALED must stop scoring before resolution");
     assert_eq!(
         client
             .post(format!("{prefixed_base}/api/v1/appeals/{}/resolve", apl.appeal_id))

@@ -155,7 +155,7 @@ public final class AdminAbuseDetector {
             triggers.add(String.format(Locale.ROOT, "containersEmptied=%d (score=%.1f)", s.containersEmptied(), lootScore));
         }
         return String.format(Locale.ROOT,
-                "%s anomaly detected (%s/%s, score=%.2f, privileged=%s, mspt=%.1f, window=%.1fs, brake=%s): %s.",
+                "%s anomaly detected (%s/%s, score=%.2f, privileged=%s, mspt=%.1f, window=%.1fs, recommendBrake=%s): %s.",
                 s.isPrivileged() ? "Privileged actor" : "Player",
                 category.name(), severity.name(), abuseScore, s.isPrivileged(),
                 s.serverMspt(), s.windowSeconds(), recommendBrake, String.join(", ", triggers));

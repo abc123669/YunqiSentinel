@@ -1,6 +1,7 @@
 package cn.yunqimc.sentinel.velocity;
 
 import cn.yunqimc.sentinel.api.model.ConsentTier;
+import cn.yunqimc.sentinel.api.model.IdentityNamespace;
 import cn.yunqimc.sentinel.api.model.IpCategory;
 import cn.yunqimc.sentinel.api.model.IpRiskVerdict;
 import cn.yunqimc.sentinel.api.model.PlayerIdentity;
@@ -161,6 +162,18 @@ class EdgePolicyEvaluatorTest {
         RiskProfile l4Profile = sampleProfile(onlinePlayer, WantedLevel.L4_WANTED, 78.0, 25.0, 3, 2);
         RiskProfile l3Profile = sampleProfile(onlinePlayer, WantedLevel.L3_WATCHLIST, 61.0, 48.0, 2, 2);
         RiskProfile l0Profile = sampleProfile(onlinePlayer, WantedLevel.L0_CLEAN, 0.0, 95.0, 0, 0);
+
+        var renamed = PlayerIdentity.online(onlinePlayer.uuid(), "Renamed");
+        var bedrock = new PlayerIdentity(
+                IdentityNamespace.BEDROCK_XUID, onlinePlayer.uuid(), "Griefer99", "");
+        assertEquals(EdgePolicyEvaluator.WantedAction.DENY_JOIN,
+                EdgePolicyEvaluator.evaluateLoginRisk(renamed, l5Profile, fedTier1Cfg).action());
+        for (var other : List.of(bedrock, PlayerIdentity.online(UUID.randomUUID().toString(), "Griefer99"))) {
+            assertEquals(EdgePolicyEvaluator.WantedAction.ALLOW,
+                    EdgePolicyEvaluator.evaluateLoginRisk(other, l5Profile, fedTier1Cfg).action());
+        }
+        assertEquals(EdgePolicyEvaluator.WantedAction.ALLOW, EdgePolicyEvaluator.evaluateLoginRisk(
+                onlinePlayer, sampleProfile(null, WantedLevel.L5_CRITICAL_THREAT, 95, 10, 5, 3), fedTier1Cfg).action());
 
         // Strictly local-only (both official intel and federation disabled) -> NEVER denies even L5
         assertEquals(EdgePolicyEvaluator.WantedAction.ALLOW,

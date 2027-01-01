@@ -504,13 +504,25 @@ public final class Messages {
         );
     }
 
+    String observation(IncidentCategory category) {
+        String signal = switch (category) {
+            case TNT_ABUSE -> tr("高频直接点燃 TNT", "Frequent direct TNT ignition");
+            case NPC_ENTITY_STORM -> tr("短时大量生成实体", "Entity spawn burst");
+            case ADMIN_POWER_ABUSE -> tr("高频高影响指令", "High-impact command burst");
+            case GRIEF_MASS_DESTRUCTION -> tr("短时大量破坏方块", "Block break burst");
+            case CONTAINER_THEFT -> tr("频繁容器交互", "Frequent container interactions");
+            default -> tr("异常活动", "Unusual activity");
+        };
+        return signal + tr("（待复核）", " (review required)");
+    }
+
     /**
      * Renders a staff high-priority anomaly alert with clickable quick-action buttons.
      */
     public Component formatAnomalyAlert(AnomalyAlert alert, String bundleSha256) {
         String actorName = alert.actor() != null ? alert.actor().username() : "UNKNOWN";
         var actorId = alert.actor() == null ? null : YsCommand.explicitId(alert.actor().uuid());
-        String cat = zh ? alert.category().labelZh() : alert.category().labelEn();
+        String cat = observation(alert.category());
         String privBadge = alert.actorIsPrivileged()
                 ? tr("<red><bold>[特权账号/管理员]</bold></red> ", "<red><bold>[PRIVILEGED/STAFF]</bold></red> ")
                 : "";

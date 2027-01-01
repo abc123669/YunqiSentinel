@@ -292,31 +292,36 @@ public final class YunqiSentinelVelocityPlugin {
 
         // Fast-path O(1) RAM lookup against verified official signed intel feed (ZERO network I/O on login!)
         OfficialIntelClient intel = officialIntelRef.get();
-        RiskProfile officialProfile = (intel != null && config.effectiveOfficialIntelEnabled())
-                ? intel.lookupRiskProfile(identity).orElse(null)
-                : null;
-
         FederationClient client = federationClientRef.get();
         if (client == null || !config.isFederationActive()) {
+            RiskProfile officialProfile = officialRisk(intel, config, identity);
             if (officialProfile != null) {
                 applyLoginRiskDecision(event, player, uuid, identity, officialProfile, config);
             }
             return null;
         }
 
-        final RiskProfile cachedOfficialProfile = officialProfile;
         return EventTask.async(() -> {
             if (!event.getResult().isAllowed()) {
                 return;
             }
             RiskProfile hubProfile = null;
             try {
+                // Reconnect must see revocations and outages, not a previous login's grace cache.
+                client.invalidateRiskCache(identity);
                 hubProfile = client.lookupPlayerRisk(identity).orElse(null);
             } catch (RuntimeException e) {
                 logger.warn("Federated risk lookup failed for {} (failing open): {}", player.getUsername(), e.getMessage());
             }
 
-            RiskProfile effective = selectHigherRiskProfile(cachedOfficialProfile, hubProfile);
+            if (!event.getResult().isAllowed() || configRef.get() != config || federationClientRef.get() != client
+                    || officialIntelRef.get() != intel || !uuid.equals(player.getUniqueId())) {
+                return;
+            }
+            // Check each source before ranking; a mismatched L5 must not mask a valid L4.
+            // Signed snapshots have their own expiry and may have changed during the HTTP call.
+            RiskProfile effective = selectHigherRiskProfile(officialRisk(intel, config, identity),
+                    freshHubRisk(identity, hubProfile, java.time.Instant.now().getEpochSecond()));
             if (effective == null) {
                 return;
             }
@@ -365,6 +370,18 @@ public final class YunqiSentinelVelocityPlugin {
                 // Clean player.
             }
         }
+    }
+
+    private static RiskProfile officialRisk(OfficialIntelClient intel, VelocityConfig config, PlayerIdentity identity) {
+        return intel != null && config.effectiveOfficialIntelEnabled()
+                ? intel.lookupRiskProfile(identity).orElse(null) : null;
+    }
+
+    private static RiskProfile freshHubRisk(PlayerIdentity identity, RiskProfile profile, long now) {
+        if (!EdgePolicyEvaluator.matchesIdentity(identity, profile)) return null;
+        long evaluated = profile.evaluatedAtEpochSec();
+        return evaluated >= now - FederationClient.DEFAULT_RISK_CACHE_TTL_SEC
+                && evaluated <= now + FederationClient.DEFAULT_RISK_CACHE_TTL_SEC ? profile : null;
     }
 
     private static RiskProfile selectHigherRiskProfile(RiskProfile a, RiskProfile b) {

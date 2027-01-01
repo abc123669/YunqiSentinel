@@ -775,7 +775,7 @@ public final class HubGovernanceService implements AutoCloseable {
 
             // Cap server-submitted reports with a verified bundle to at most E1_TELEMETRY;
             // ONLY independent peer review (voteOnReport) may promote to E2/E3!
-            tier = (requestedTier == EvidenceTier.E0_ASSERTION)
+            tier = (requestedTier == EvidenceTier.E0_ASSERTION || !hasTargetEvidence(bundle, target))
                     ? EvidenceTier.E0_ASSERTION
                     : EvidenceTier.E1_TELEMETRY;
         } else {
@@ -974,6 +974,9 @@ public final class HubGovernanceService implements AutoCloseable {
             );
         }
 
+        if (report.status() == ReportStatus.APPEALED) {
+            throw HubException.conflict("Resolve the pending appeal before voting");
+        }
         if (report.status() == ReportStatus.OVERTURNED) {
             throw HubException.conflict("Cannot vote on an already overturned report");
         }
@@ -1044,18 +1047,11 @@ public final class HubGovernanceService implements AutoCloseable {
             if (confirmReviewers.size() >= required || caller.role().isAtLeast(GovernanceRole.STEWARD)) {
                 newStatus = ReportStatus.CONFIRMED;
                 newSeverity = recSeverity;
-                if (!report.bundleId().isBlank()) {
-                    int liveClusters = Math.max(
-                            report.corroboratingClusters(),
-                            db.countDistinctActiveClustersForTarget(report.target().canonicalKey())
-                    );
-                    EvidenceTier targetTier = verifiedTier.isAtLeast(EvidenceTier.E2_PEER_VERIFIED)
-                            ? verifiedTier
-                            : EvidenceTier.E2_PEER_VERIFIED;
-                    if (targetTier == EvidenceTier.E3_CORROBORATED && liveClusters < 2) {
-                        targetTier = EvidenceTier.E2_PEER_VERIFIED;
-                    }
-                    newTier = targetTier.rank() > newTier.rank() ? targetTier : newTier;
+                if (hasStoredEvidence(report)) {
+                    newTier = verifiedTier == EvidenceTier.E3_CORROBORATED && hasIndependentConfirmation(report)
+                            ? EvidenceTier.E3_CORROBORATED : EvidenceTier.E2_PEER_VERIFIED;
+                } else {
+                    newTier = EvidenceTier.E0_ASSERTION;
                 }
             } else {
                 newStatus = ReportStatus.UNDER_REVIEW;
@@ -1109,6 +1105,80 @@ public final class HubGovernanceService implements AutoCloseable {
         return new HubModels.VoteSubmissionResponse(vote, updatedReport);
     }
 
+    // A signature authenticates the sender, not the claim. Spatial fallback may contain only bystanders.
+    private static final Set<String> TELEMETRY_COUNTERS = Set.of("tnt", "tntPrimed", "tntPlacedOrPrimed",
+            "npcOrEntitySpawns", "dangerousCommandsExecuted", "blocksDestroyed", "containersEmptied");
+
+    private static boolean hasTargetEvidence(EvidenceBundle bundle, PlayerIdentity target) {
+        if (target.uuid().isBlank() || bundle.subject() == null
+                || !target.canonicalKey().equals(bundle.subject().canonicalKey())
+                || bundle.evidenceTier() == null || bundle.evidenceTier() == EvidenceTier.E0_ASSERTION
+                || bundle.artifacts() == null) {
+            return false;
+        }
+        for (EvidenceArtifact artifact : bundle.artifacts()) {
+            if (artifact == null || artifact.id() == null || artifact.contentJson() == null
+                    || artifact.id().trim().equalsIgnoreCase("report-metadata")) {
+                continue;
+            }
+            com.google.gson.JsonElement data;
+            try {
+                data = com.google.gson.JsonParser.parseString(artifact.contentJson());
+            } catch (com.google.gson.JsonParseException invalid) {
+                continue;
+            }
+            if (data.isJsonArray()) {
+                for (var row : data.getAsJsonArray()) {
+                    if (row.isJsonObject() && matchesActor(row.getAsJsonObject(), target)) return true;
+                }
+            } else if (data.isJsonObject()) {
+                var obj = data.getAsJsonObject();
+                if (obj.has("actorId") || obj.has("causeId")) {
+                    if (matchesActor(obj, target)) return true;
+                    continue;
+                }
+                // Aggregate telemetry is scoped by the signed subject, never by the request username.
+                for (String field : TELEMETRY_COUNTERS) {
+                    var value = obj.get(field);
+                    if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()
+                            && Double.isFinite(value.getAsDouble()) && value.getAsDouble() > 0) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesActor(com.google.gson.JsonObject row, PlayerIdentity target) {
+        var action = row.get("action");
+        if (action == null || !action.isJsonPrimitive() || !action.getAsJsonPrimitive().isString()
+                || action.getAsString().isBlank() || "PLAYER_JOIN".equalsIgnoreCase(action.getAsString().trim())
+                || "PLAYER_QUIT".equalsIgnoreCase(action.getAsString().trim())) return false;
+        for (String key : List.of("actorId", "causeId")) {
+            var id = row.get(key);
+            if (id != null && id.isJsonPrimitive() && id.getAsJsonPrimitive().isString()
+                    && (target.canonicalKey().equals(id.getAsString())
+                    || target.uuid().equalsIgnoreCase(id.getAsString()))) return true;
+        }
+        return false;
+    }
+
+    // Recheck historical bundles: older versions promoted any signed metadata to E1+.
+    private boolean hasStoredEvidence(FederationReport report) {
+        return report.evidenceTier() != EvidenceTier.E0_ASSERTION && !report.bundleId().isBlank()
+                && db.findEvidenceBundleById(report.bundleId())
+                .filter(b -> report.serverKeyId().equals(b.serverKeyId()) && hasTargetEvidence(b, report.target()))
+                .isPresent();
+    }
+
+    private boolean hasIndependentConfirmation(FederationReport report) {
+        String key = report.target().canonicalKey();
+        return db.findReportsForPlayer(key).stream().map(HubModels.ReportRecord::report)
+                .anyMatch(other -> other.status() == ReportStatus.CONFIRMED
+                        && key.equals(other.target().canonicalKey())
+                        && !report.operatorClusterId().equalsIgnoreCase(other.operatorClusterId())
+                        && hasStoredEvidence(other));
+    }
+
     // ---- Dynamic Player Risk Evaluation ----
 
     public HubModels.PlayerRiskLookupResponse evaluatePlayerRisk(String query) {
@@ -1116,6 +1186,11 @@ public final class HubGovernanceService implements AutoCloseable {
     }
 
     public HubModels.PlayerRiskLookupResponse evaluatePlayerRisk(String query, IdentityNamespace namespaceFilter) {
+        return evaluatePlayerRisk(query, namespaceFilter, false);
+    }
+
+    private HubModels.PlayerRiskLookupResponse evaluatePlayerRisk(
+            String query, IdentityNamespace namespaceFilter, boolean feedOnly) {
         if (query == null || query.isBlank()) {
             throw HubException.badRequest("Player query (UUID or username) is required");
         }
@@ -1132,8 +1207,19 @@ public final class HubGovernanceService implements AutoCloseable {
             }
         }
 
-        List<HubModels.ReportRecord> rawReports = db.findReportsForPlayer(trimmed);
-        List<PunishmentSyncEvent> rawPunishments = db.findPunishmentsForPlayer(trimmed);
+        // The database also matches usernames. A username must never shadow a UUID or canonical key.
+        String lowerQuery = trimmed.toLowerCase(Locale.ROOT);
+        boolean canonical = lowerQuery.startsWith("mojang:") || lowerQuery.startsWith("xuid:")
+                || lowerQuery.startsWith("offline:");
+        String lookup = canonical ? trimmed.substring(trimmed.lastIndexOf(':') + 1) : trimmed;
+        java.util.function.Predicate<PlayerIdentity> matches = id -> canonical
+                ? id.canonicalKey().equalsIgnoreCase(trimmed)
+                : !UUID_PATTERN.matcher(trimmed).matches()
+                || id.uuid().replace("-", "").equalsIgnoreCase(trimmed.replace("-", ""));
+        List<HubModels.ReportRecord> rawReports = db.findReportsForPlayer(trimmed).stream()
+                .filter(rr -> matches.test(rr.report().target())).toList();
+        List<PunishmentSyncEvent> rawPunishments = db.findPunishmentsForPlayer(lookup).stream()
+                .filter(event -> matches.test(event.target())).toList();
 
         List<HubModels.ReportRecord> reportRecords;
         List<PunishmentSyncEvent> punishments;
@@ -1163,6 +1249,11 @@ public final class HubGovernanceService implements AutoCloseable {
         }
 
         PlayerIdentity identity = resolveIdentity(trimmed, effectiveNamespace, reportRecords, punishments);
+        String identityKey = identity.canonicalKey();
+        if (reportRecords.stream().anyMatch(rr -> !identityKey.equals(rr.report().target().canonicalKey()))
+                || punishments.stream().anyMatch(p -> !identityKey.equals(p.target().canonicalKey()))) {
+            throw HubException.badRequest("Ambiguous player identity; specify UUID or canonical key");
+        }
         Map<String, HubModels.ServerRecord> serverMap = new HashMap<>();
         for (HubModels.ServerRecord sr : db.listServerRecords()) {
             serverMap.put(sr.info().keyId(), sr);
@@ -1171,12 +1262,19 @@ public final class HubGovernanceService implements AutoCloseable {
 
         List<FederationReport> reports = new ArrayList<>(reportRecords.size());
         List<AdjudicatedIncident> incidents = new ArrayList<>();
+        Set<String> confirmedClusters = new HashSet<>();
+        List<HubModels.ReportRecord> eligible = new ArrayList<>();
         for (HubModels.ReportRecord rr : reportRecords) {
             FederationReport r = rr.report();
-            reports.add(r);
-            if (r.status() == ReportStatus.REJECTED) {
-                continue;
+            boolean confirmed = r.status() == ReportStatus.CONFIRMED && hasStoredEvidence(r);
+            if (confirmed || !feedOnly) reports.add(r);
+            if (confirmed) {
+                eligible.add(rr);
+                confirmedClusters.add(r.operatorClusterId().trim().toLowerCase(Locale.ROOT));
             }
+        }
+        for (HubModels.ReportRecord rr : eligible) {
+            FederationReport r = rr.report();
 
             List<ReviewVote> votes = db.listVotesForReport(r.reportId());
             int independentConfirms = 0;
@@ -1202,7 +1300,10 @@ public final class HubGovernanceService implements AutoCloseable {
                 }
             }
 
-            boolean overturned = r.status() == ReportStatus.OVERTURNED;
+            EvidenceTier tier = r.evidenceTier();
+            if (tier == EvidenceTier.E3_CORROBORATED && confirmedClusters.size() < 2) {
+                tier = EvidenceTier.E2_PEER_VERIFIED;
+            }
             boolean emergencyApproved = r.severity() == Severity.CRITICAL && stewardConfirms >= 2;
 
             incidents.add(new AdjudicatedIncident(
@@ -1211,11 +1312,11 @@ public final class HubGovernanceService implements AutoCloseable {
                     r.operatorClusterId(),
                     r.category(),
                     r.severity(),
-                    r.evidenceTier(),
+                    tier,
                     cred,
                     r.createdAtEpochSec(),
                     !r.target().isFederatable(),
-                    overturned,
+                    false,
                     independentConfirms,
                     emergencyApproved
             ));
@@ -1240,19 +1341,15 @@ public final class HubGovernanceService implements AutoCloseable {
         List<String> keys = db.listActiveFederatableTargetKeys();
         List<IntelFeedEntry> entries = new ArrayList<>(keys.size());
         for (String key : keys) {
-            HubModels.PlayerRiskLookupResponse lookup = evaluatePlayerRisk(key, null);
+            HubModels.PlayerRiskLookupResponse lookup = evaluatePlayerRisk(key, null, true);
             RiskProfile profile = lookup.profile();
-            if (profile == null || profile.identity() == null || !profile.identity().isFederatable()) {
+            if (lookup.reports().isEmpty() || profile == null || profile.identity() == null || !profile.identity().isFederatable()) {
                 continue;
             }
             if (profile.wantedLevel() == WantedLevel.L0_CLEAN && profile.dynamicRisk() <= 0.0) {
                 continue;
             }
-            String latestReportId = lookup.reports().stream()
-                    .filter(r -> r.status() != ReportStatus.REJECTED && r.status() != ReportStatus.OVERTURNED)
-                    .map(FederationReport::reportId)
-                    .findFirst()
-                    .orElse("");
+            String latestReportId = lookup.reports().get(0).reportId();
             entries.add(new IntelFeedEntry(
                     profile.identity(),
                     profile.trustScore(),
@@ -1349,6 +1446,20 @@ public final class HubGovernanceService implements AutoCloseable {
         return new PlayerIdentity(targetNs, syntheticUuid, cleanQuery, targetNs == IdentityNamespace.OFFLINE_LOCAL ? "unknown" : "");
     }
 
+    private boolean hasSanction(String key, long now) {
+        String uuid = key.substring(key.lastIndexOf(':') + 1);
+        for (PunishmentSyncEvent event : db.findPunishmentsForPlayer(uuid)) {
+            Long expiry = event.expiresAtEpochSec();
+            if (!event.revoked() && key.equalsIgnoreCase(event.target().canonicalKey())
+                    && (expiry == null || expiry <= 0 || expiry > now)
+                    && (event.action() == EnforcementAction.DENY_JOIN || event.action() == EnforcementAction.TEMP_BAN
+                    || event.action() == EnforcementAction.SOFT_QUARANTINE)) return true;
+        }
+        return db.findReportsForPlayer(key).stream().map(HubModels.ReportRecord::report)
+                .anyMatch(r -> key.equalsIgnoreCase(r.target().canonicalKey()) && r.status() == ReportStatus.CONFIRMED
+                        && (r.severity() == Severity.SEVERE || r.severity() == Severity.CRITICAL) && hasStoredEvidence(r));
+    }
+
     private double computeConservativeEvasionRisk(PlayerIdentity identity) {
         if (identity == null || !identity.isFederatable()) {
             return 0.0;
@@ -1377,7 +1488,7 @@ public final class HubGovernanceService implements AutoCloseable {
                 }
                 boolean sanctioned = sanctionedCache.computeIfAbsent(
                         otherKey,
-                        k -> db.hasActiveBanOrConfirmedSevereReport(k, now)
+                        k -> hasSanction(k, now)
                 );
                 if (sanctioned) {
                     hasOtherSanctionedAccount = true;

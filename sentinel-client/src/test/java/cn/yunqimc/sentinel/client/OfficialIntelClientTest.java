@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.*;
 final class OfficialIntelClientTest {
     private static final String HUB_ORIGIN = "sentinel.yunqimc.cn";
 
+    private final AtomicReference<Clock> feedClock = new AtomicReference<>(Clock.systemUTC());
     private HttpServer mockProxy;
     private String rootHubUrl;
     private String legacyPrefixedHubUrl;
@@ -102,7 +103,7 @@ final class OfficialIntelClientTest {
 
             String rawPath = ex.getRequestURI().getPath();
             String path = rawPath.startsWith("/sentinel/") ? rawPath.substring("/sentinel".length()) : rawPath;
-            long now = Instant.now().getEpochSecond();
+            long now = feedClock.get().instant().getEpochSecond();
 
             if ("GET".equals(ex.getRequestMethod()) && "/api/v1/intel/feed".equals(path)) {
                 KeyPair signer = signWithAttackerKey.get() ? attackerKp : hubKp;
@@ -297,6 +298,43 @@ final class OfficialIntelClientTest {
             assertEquals(OfficialIntelClient.SyncStatus.OFFLINE_OR_ERROR, outageRes.status());
             assertTrue(offlineRestartClient.lookupRiskProfile(griefer).isPresent(), "Cache preserved during outage");
             assertFalse(offlineRestartClient.shouldAttemptSyncNow(), "Exponential backoff must pause immediate retry");
+        }
+    }
+
+    @Test
+    void expiryStopsLookupsAndUnconditionalRefreshRestoresProtection(@TempDir Path dir) throws Exception {
+        var cfg = OfficialIntelConfig.builder().enabled(true).hubUrl(rootHubUrl).verifySth(false).build();
+        var id = activeEntries.get().get(0).identity();
+        var time = new AtomicReference<>(Instant.now());
+        feedClock.set(Clock.fixed(time.get(), java.time.ZoneOffset.UTC));
+        Clock clock = new Clock() {
+            public java.time.ZoneId getZone() { return java.time.ZoneOffset.UTC; }
+            public Clock withZone(java.time.ZoneId zone) { return Clock.fixed(instant(), zone); }
+            public Instant instant() { return time.get(); }
+        };
+        var log = new EgressTransparencyLogger(dir, false);
+        var pins = new SthPinStore(dir, OfficialIntelClient.STH_PIN_FILE_NAME);
+        try (var client = new OfficialIntelClient(cfg, dir, log, pins, clock)) {
+            assertTrue(client.syncNow().ok());
+            long expiry = client.status().feedExpiresAtEpochSec();
+            time.set(Instant.ofEpochSecond(expiry - 1));
+            assertTrue(client.lookup(id).isPresent());
+            time.set(Instant.ofEpochSecond(expiry));
+            assertTrue(client.status().stale());
+            assertTrue(client.lookup(id).isEmpty());
+            assertTrue(client.lookupRiskProfile(id).isEmpty());
+            try (var restart = new OfficialIntelClient(cfg, dir, log, pins, clock)) {
+                assertTrue(restart.loadCachedFeed());
+                assertTrue(restart.status().stale());
+                assertTrue(restart.lookup(id).isEmpty());
+            }
+            assertFalse(client.syncNow().ok());
+            assertNull(seenHeaders.getLast().getFirst("If-None-Match"));
+            assertTrue(client.lookup(id).isEmpty());
+            time.set(Instant.ofEpochSecond(expiry + 1));
+            feedClock.set(clock);
+            assertEquals(OfficialIntelClient.SyncStatus.UPDATED, client.syncNow().status());
+            assertTrue(client.lookup(id).isPresent());
         }
     }
 

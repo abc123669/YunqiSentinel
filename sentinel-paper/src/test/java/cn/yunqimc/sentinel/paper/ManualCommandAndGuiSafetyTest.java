@@ -110,6 +110,9 @@ class ManualCommandAndGuiSafetyTest {
             for (PlayerIdentity actor : List.of(target, synthetic)) {
                 var alert = new AnomalyAlert("alert", "local", actor, true, IncidentCategory.TNT_ABUSE,
                         Severity.MODERATE, 1, 1, 50, "world", 1, 2, 3, false, "observed", 1);
+                String notice = PlainTextComponentSerializer.plainText().serialize(messages.formatAnomalyAlert(alert, ""));
+                assertTrue(notice.contains(zh ? "待复核" : "review required"));
+                assertFalse(notice.contains("恶意"));
                 var actions = clicks(messages.formatAnomalyAlert(alert, ""))
                         .filter(c -> c.value().startsWith("/ys quarantine")).toList();
                 if (actor == synthetic) assertTrue(actions.isEmpty());

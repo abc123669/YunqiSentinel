@@ -7,7 +7,6 @@ import cn.yunqimc.sentinel.api.model.IpRiskVerdict;
 import cn.yunqimc.sentinel.api.model.PlayerIdentity;
 import cn.yunqimc.sentinel.api.model.PunishmentSyncEvent;
 import cn.yunqimc.sentinel.api.model.RiskProfile;
-import cn.yunqimc.sentinel.api.model.WantedLevel;
 import cn.yunqimc.sentinel.forensics.CausalTaintTracker;
 import cn.yunqimc.sentinel.forensics.ForensicDictionary;
 import cn.yunqimc.sentinel.forensics.ForensicEngine;
@@ -119,7 +118,7 @@ public final class SecurityEventListener implements Listener {
                 if (!exempt) {
                     Component kick = msg.formatDenyJoinScreen(
                             cfg.serverName(),
-                            WantedLevel.L4_WANTED,
+                            null,
                             msg.tr(
                                     "来源网络命中 Spamhaus DROP 恶意僵尸网段 (AS" + ipVerdict.asn() + " " + ipVerdict.asnOrg() + ")",
                                     "Network matched Spamhaus DROP malicious netblock (AS" + ipVerdict.asn() + " " + ipVerdict.asnOrg() + ")"
@@ -146,7 +145,7 @@ public final class SecurityEventListener implements Listener {
             PunishmentSyncEvent pun = activePun.get();
             Component kick = msg.formatDenyJoinScreen(
                     cfg.serverName(),
-                    WantedLevel.L4_WANTED,
+                    null,
                     pun.reason().isBlank() ? pun.action().name() : pun.reason(),
                     pun.bundleSha256(),
                     pun.eventId(),

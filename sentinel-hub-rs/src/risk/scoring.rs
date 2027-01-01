@@ -10,7 +10,6 @@ const VELOCITY_WINDOW_SECONDS: i64 = 86_400;
 const VELOCITY_HALF_LIFE_HOURS: f64 = 48.0;
 const RECIDIVISM_WINDOW_SECONDS: i64 = 180 * SECONDS_PER_DAY_I64;
 const DAILY_PLAYTIME_CAP_HOURS: f64 = 2.0;
-const LOCAL_E0_WEIGHT: f64 = 0.30;
 const MAX_FUTURE_SKEW_SECONDS: i64 = 300;
 const MIN_ACTIVE_DECAYED_IMPACT: f64 = 0.5;
 const EPS: f64 = 1e-9;
@@ -84,7 +83,7 @@ impl RiskScoringEngine {
         let federatable = id.is_federatable();
 
         let mut overturned_count = 0usize;
-        let mut ignored_fed_e0_count = 0usize;
+        let mut ignored_e0_count = 0usize;
         let mut ignored_future_count = 0usize;
         let mut fed_incidents: Vec<&AdjudicatedIncident> = Vec::new();
         let mut local_incidents: Vec<&AdjudicatedIncident> = Vec::new();
@@ -98,14 +97,12 @@ impl RiskScoringEngine {
                 ignored_future_count += 1;
                 continue;
             }
-            if inc.local_only {
+            if inc.evidence_tier == EvidenceTier::E0Assertion {
+                ignored_e0_count += 1;
+            } else if inc.local_only {
                 local_incidents.push(inc);
             } else if federatable {
-                if inc.evidence_tier == EvidenceTier::E0Assertion {
-                    ignored_fed_e0_count += 1;
-                } else {
-                    fed_incidents.push(inc);
-                }
+                fed_incidents.push(inc);
             }
         }
 
@@ -125,9 +122,9 @@ impl RiskScoringEngine {
                 "Excluded {ignored_future_count} future-dated incident(s) (> {MAX_FUTURE_SKEW_SECONDS}s ahead of evaluation clock)."
             ));
         }
-        if ignored_fed_e0_count > 0 {
+        if ignored_e0_count > 0 {
             explanations.push(format!(
-                "Excluded {ignored_fed_e0_count} federated E0 assertion-only report(s) (0.0 federated impact)."
+                "Excluded {ignored_e0_count} E0 assertion-only report(s) (0.0 impact)."
             ));
         }
 
@@ -328,18 +325,10 @@ impl RiskScoringEngine {
         if incident.overturned || is_future_dated(incident.occurred_at_epoch_sec, now_epoch_sec) {
             return 0.0;
         }
-        let evidence_weight = if local_mode {
-            if incident.evidence_tier == EvidenceTier::E0Assertion {
-                LOCAL_E0_WEIGHT
-            } else {
-                incident.evidence_tier.weight_multiplier()
-            }
-        } else {
-            if incident.local_only || incident.evidence_tier == EvidenceTier::E0Assertion {
-                return 0.0;
-            }
-            incident.evidence_tier.weight_multiplier()
-        };
+        if (!local_mode && incident.local_only) || incident.evidence_tier == EvidenceTier::E0Assertion {
+            return 0.0;
+        }
+        let evidence_weight = incident.evidence_tier.weight_multiplier();
         let credibility = incident.server_credibility_at_time;
         if evidence_weight <= 0.0 || credibility <= 0.0 {
             return 0.0;
@@ -687,9 +676,7 @@ fn has_blocking_incident_in_window(
         {
             continue;
         }
-        let substantive =
-            inc.local_only || inc.evidence_tier.is_at_least(EvidenceTier::E1Telemetry);
-        if !substantive {
+        if !inc.evidence_tier.is_at_least(EvidenceTier::E1Telemetry) {
             continue;
         }
         if inc.severity.rank() >= Severity::Moderate.rank()
@@ -740,4 +727,49 @@ fn is_future_dated(occurred_at_epoch_sec: i64, now_epoch_sec: i64) -> bool {
 
 fn round2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::IdentityNamespace;
+
+    #[test]
+    fn local_assertions_cannot_score_or_block_recovery() {
+        let engine = RiskScoringEngine::default();
+        let id = PlayerIdentity {
+            namespace: IdentityNamespace::OfflineLocal,
+            uuid: "id".into(),
+            username: "player".into(),
+            local_server_id: "srv".into(),
+        };
+        let mut incident = AdjudicatedIncident {
+            incident_id: "claim".into(),
+            server_key_id: "srv".into(),
+            operator_cluster_id: "cluster".into(),
+            category: IncidentCategory::TntAbuse,
+            severity: Severity::Critical,
+            evidence_tier: EvidenceTier::E0Assertion,
+            server_credibility_at_time: 1.0,
+            occurred_at_epoch_sec: 864000,
+            local_only: true,
+            overturned: false,
+            verified_reviewer_count: 2,
+            emergency_council_approved: true,
+        };
+        let play = [CleanPlaytimeRecord {
+            epoch_day: 9,
+            hours_played: 2.0,
+            server_credibility: 1.0,
+        }];
+        let clean = engine.evaluate(id.clone(), &[], &play, 0.0, 864000);
+        let actual = engine.evaluate(id.clone(), &[incident.clone()], &play, 0.0, 864000);
+        assert_eq!(engine.compute_decayed_impact(&incident, 1.0, 864000, true), 0.0);
+        assert_eq!(actual.dynamic_risk, 0.0);
+        assert_eq!(actual.active_strike_count, 0);
+        assert_eq!(actual.trust_score, clean.trust_score);
+        assert_eq!(actual.wanted_level, WantedLevel::L0Clean);
+        incident.evidence_tier = EvidenceTier::E2PeerVerified;
+        assert!(engine.evaluate(id, &[incident], &play, 0.0, 864000).local_risk > 0.0);
+    }
 }

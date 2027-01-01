@@ -193,6 +193,10 @@ public final class EdgePolicyEvaluator {
             return WantedPolicyDecision.allow("NO_FEDERATED_PROFILE");
         }
 
+        if (!matchesIdentity(identity, profile)) {
+            return WantedPolicyDecision.allow("PROFILE_IDENTITY_MISMATCH");
+        }
+
         WantedLevel wl = (profile.wantedLevel() == null) ? WantedLevel.L0_CLEAN : profile.wantedLevel();
         String summary = firstExplanation(profile.explanations(), wl);
 
@@ -229,6 +233,12 @@ public final class EdgePolicyEvaluator {
                 profile.corroboratingClusters(),
                 summary
         );
+    }
+
+    static boolean matchesIdentity(PlayerIdentity identity, RiskProfile profile) {
+        return identity != null && identity.isFederatable() && !identity.uuid().isBlank()
+                && profile != null && profile.identity() != null
+                && identity.canonicalKey().equals(profile.identity().canonicalKey());
     }
 
     private static String firstExplanation(List<String> explanations, WantedLevel wl) {

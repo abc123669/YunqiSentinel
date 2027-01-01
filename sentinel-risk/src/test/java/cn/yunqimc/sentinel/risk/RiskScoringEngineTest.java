@@ -189,6 +189,22 @@ class RiskScoringEngineTest {
     }
 
     @Test
+    void localAssertionsCannotScoreOrBlockCleanRecovery() {
+        PlayerIdentity id = PlayerIdentity.offline("srv", "id", "player");
+        AdjudicatedIncident claim = new AdjudicatedIncident("claim", "srv", "cluster",
+                IncidentCategory.TNT_ABUSE, Severity.CRITICAL, EvidenceTier.E0_ASSERTION,
+                1.0, NOW, true, false, 2, true);
+        var playtime = buildPlaytimeDays("srv", NOW, 20, 2.0, 1.0);
+        RiskProfile clean = engine.evaluate(id, List.of(), playtime, 0, NOW);
+        RiskProfile actual = engine.evaluate(id, List.of(claim), playtime, 0, NOW);
+        assertEquals(0.0, engine.computeDecayedImpact(claim, 1.0, NOW, true));
+        assertEquals(0.0, actual.dynamicRisk());
+        assertEquals(0, actual.activeStrikeCount());
+        assertEquals(clean.trustScore(), actual.trustScore());
+        assertEquals(WantedLevel.L0_CLEAN, actual.wantedLevel());
+    }
+
+    @Test
     void exponentialHalfLifeDecayMatchesSeverityHalfLivesExactly() {
         for (Severity sev : Severity.values()) {
             AdjudicatedIncident inc = fedIncident(

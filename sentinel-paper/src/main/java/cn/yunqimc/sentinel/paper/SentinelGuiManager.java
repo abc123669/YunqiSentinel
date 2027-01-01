@@ -869,7 +869,7 @@ public final class SentinelGuiManager implements Listener {
                     mm(m.tr("<gray>行为人:</gray> <white><actor></white>", "<gray>Actor:</gray> <white><actor></white>"),
                             Messages.unparsed("actor", actorDisplay)),
                     mm(m.tr("<gray>分类 / 评分:</gray> <yellow><cat> (<sc>)</yellow>", "<gray>Category / Score:</gray> <yellow><cat> (<sc>)</yellow>"),
-                            Messages.unparsed("cat", m.labelCategory(a.category())),
+                            Messages.unparsed("cat", m.observation(a.category())),
                             Messages.unparsed("sc", rec.assessment().abuseScore())),
                     mm(m.tr("<gray>紧急熔断:</gray> " + (a.brakeTriggered() ? "<red>已触发</red>" : "<green>仅告警</green>"),
                             "<gray>Brake:</gray> " + (a.brakeTriggered() ? "<red>TRIGGERED</red>" : "<green>Alert Only</green>"))),

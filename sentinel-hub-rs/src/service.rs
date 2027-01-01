@@ -959,7 +959,9 @@ impl HubGovernanceService {
             self.db
                 .insert_evidence_bundle(&bid, &bsha, &server_key_id, b, true, now_epoch_sec())
                 .await?;
-            let capped_tier = if requested_tier == EvidenceTier::E0Assertion {
+            let capped_tier = if requested_tier == EvidenceTier::E0Assertion
+                || !Self::has_target_evidence(b, &target)
+            {
                 EvidenceTier::E0Assertion
             } else {
                 EvidenceTier::E1Telemetry
@@ -1175,6 +1177,9 @@ impl HubGovernanceService {
             ));
         }
 
+        if report.status == ReportStatus::Appealed {
+            return Err(HubError::conflict("Resolve the pending appeal before voting"));
+        }
         if report.status == ReportStatus::Overturned {
             return Err(HubError::conflict(
                 "Cannot vote on an already overturned report",
@@ -1258,27 +1263,15 @@ impl HubGovernanceService {
             {
                 new_status = ReportStatus::Confirmed;
                 new_severity = rec_severity;
-                if !report.bundle_id.trim().is_empty() {
-                    let live_clusters = report.corroborating_clusters.max(
-                        self.db
-                            .count_distinct_active_clusters_for_target(
-                                &report.target.canonical_key(),
-                            )
-                            .await?,
-                    );
-                    let mut target_tier = if verified_tier.is_at_least(EvidenceTier::E2PeerVerified)
-                    {
-                        verified_tier
-                    } else {
-                        EvidenceTier::E2PeerVerified
-                    };
-                    if target_tier == EvidenceTier::E3Corroborated && live_clusters < 2 {
-                        target_tier = EvidenceTier::E2PeerVerified;
-                    }
-                    if target_tier.rank() > new_tier.rank() {
-                        new_tier = target_tier;
-                    }
-                }
+                new_tier = if !self.has_stored_evidence(report).await? {
+                    EvidenceTier::E0Assertion
+                } else if verified_tier == EvidenceTier::E3Corroborated
+                    && self.has_independent_confirmation(report).await?
+                {
+                    EvidenceTier::E3Corroborated
+                } else {
+                    EvidenceTier::E2PeerVerified
+                };
             } else {
                 new_status = ReportStatus::UnderReview;
             }
@@ -1361,12 +1354,86 @@ impl HubGovernanceService {
         })
     }
 
+    // Signatures authenticate the sender. Spatial fallback can contain only bystanders.
+    fn has_target_evidence(bundle: &EvidenceBundle, target: &PlayerIdentity) -> bool {
+        if target.uuid.trim().is_empty()
+            || !bundle.subject.as_ref().is_some_and(|s| s.canonical_key() == target.canonical_key())
+            || !bundle.evidence_tier.is_some_and(|tier| tier.is_at_least(EvidenceTier::E1Telemetry))
+        {
+            return false;
+        }
+        let matches_actor = |row: &Value| {
+            row["action"].as_str().is_some_and(|s| {
+                let action = s.trim();
+                !action.is_empty() && !action.eq_ignore_ascii_case("PLAYER_JOIN")
+                    && !action.eq_ignore_ascii_case("PLAYER_QUIT")
+            })
+                && ["actorId", "causeId"].iter().any(|&key| {
+                    row[key].as_str().is_some_and(|id| {
+                        id == target.canonical_key() || id.eq_ignore_ascii_case(&target.uuid)
+                    })
+                })
+        };
+        bundle.artifacts.iter().any(|artifact| {
+            if artifact.id.trim().eq_ignore_ascii_case("report-metadata") {
+                return false;
+            }
+            let Some(data) = artifact.content_json.as_deref()
+                .and_then(|s| serde_json::from_str::<Value>(s).ok()) else {
+                return false;
+            };
+            if let Some(rows) = data.as_array() {
+                return rows.iter().any(matches_actor);
+            }
+            if data.get("actorId").is_some() || data.get("causeId").is_some() {
+                return matches_actor(&data);
+            }
+            // Aggregate counters must be scoped by the signed subject, not a username.
+            ["tnt", "tntPrimed", "tntPlacedOrPrimed", "npcOrEntitySpawns",
+             "dangerousCommandsExecuted", "blocksDestroyed", "containersEmptied"]
+                .iter().any(|&key| data[key].as_f64().is_some_and(|n| n.is_finite() && n > 0.0))
+        })
+    }
+
+    // Older versions promoted any signed metadata to E1+. Recheck historical reports too.
+    async fn has_stored_evidence(&self, report: &FederationReport) -> HubResult<bool> {
+        if report.evidence_tier == EvidenceTier::E0Assertion || report.bundle_id.trim().is_empty() {
+            return Ok(false);
+        }
+        Ok(self.db.find_evidence_bundle_by_id(&report.bundle_id).await?.is_some_and(|b| {
+            b.server_key_id == report.server_key_id && Self::has_target_evidence(&b, &report.target)
+        }))
+    }
+
+    async fn has_independent_confirmation(&self, report: &FederationReport) -> HubResult<bool> {
+        let key = report.target.canonical_key();
+        for rr in self.db.find_reports_for_player(&key).await? {
+            let other = &rr.report;
+            if other.status == ReportStatus::Confirmed && other.target.canonical_key() == key
+                && !other.operator_cluster_id.eq_ignore_ascii_case(&report.operator_cluster_id)
+                && self.has_stored_evidence(other).await?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     // ---- Dynamic Player Risk Evaluation ----
 
     pub async fn evaluate_player_risk(
         &self,
         query: &str,
         namespace_filter: Option<IdentityNamespace>,
+    ) -> HubResult<PlayerRiskLookupResponse> {
+        self.evaluate_risk(query, namespace_filter, false).await
+    }
+
+    async fn evaluate_risk(
+        &self,
+        query: &str,
+        namespace_filter: Option<IdentityNamespace>,
+        feed_only: bool,
     ) -> HubResult<PlayerRiskLookupResponse> {
         let trimmed = query.trim();
         if trimmed.is_empty() {
@@ -1388,8 +1455,22 @@ impl HubGovernanceService {
             }
         });
 
-        let raw_reports = self.db.find_reports_for_player(trimmed).await?;
-        let raw_punishments = self.db.find_punishments_for_player(trimmed).await?;
+        // Never allow a username to shadow a UUID or canonical key in the database OR query.
+        let lower = trimmed.to_ascii_lowercase();
+        let canonical = ["mojang:", "xuid:", "offline:"].iter().any(|&p| lower.starts_with(p));
+        let lookup = if canonical { trimmed.rsplit(':').next().unwrap_or(trimmed) } else { trimmed };
+        let uuid_query = Uuid::parse_str(trimmed).ok();
+        let matches = |id: &PlayerIdentity| {
+            if canonical {
+                id.canonical_key().eq_ignore_ascii_case(trimmed)
+            } else {
+                uuid_query.is_none() || Uuid::parse_str(&id.uuid).ok() == uuid_query
+            }
+        };
+        let mut raw_reports = self.db.find_reports_for_player(trimmed).await?;
+        let mut raw_punishments = self.db.find_punishments_for_player(lookup).await?;
+        raw_reports.retain(|rr| matches(&rr.report.target));
+        raw_punishments.retain(|p| matches(&p.target));
 
         let (report_records, punishments) = if let Some(ns) = effective_ns {
             (
@@ -1422,6 +1503,12 @@ impl HubGovernanceService {
         };
 
         let identity = resolve_identity(trimmed, effective_ns, &report_records, &punishments);
+        let key = identity.canonical_key();
+        if report_records.iter().any(|rr| rr.report.target.canonical_key() != key)
+            || punishments.iter().any(|p| p.target.canonical_key() != key)
+        {
+            return Err(HubError::bad_request("Ambiguous player identity; specify UUID or canonical key"));
+        }
         let server_records = self.db.list_server_records().await?;
         let server_map: HashMap<String, ServerRecord> = server_records
             .into_iter()
@@ -1431,12 +1518,21 @@ impl HubGovernanceService {
 
         let mut reports = Vec::with_capacity(report_records.len());
         let mut incidents = Vec::new();
+        let mut confirmed_clusters = HashSet::new();
+        let mut eligible = Vec::new();
         for rr in &report_records {
             let r = &rr.report;
-            reports.push(r.clone());
-            if r.status == ReportStatus::Rejected {
-                continue;
+            let confirmed = r.status == ReportStatus::Confirmed && self.has_stored_evidence(r).await?;
+            if confirmed || !feed_only {
+                reports.push(r.clone());
             }
+            if confirmed {
+                eligible.push(rr);
+                confirmed_clusters.insert(r.operator_cluster_id.trim().to_ascii_lowercase());
+            }
+        }
+        for rr in eligible {
+            let r = &rr.report;
             let votes = self.db.list_votes_for_report(&r.report_id).await?;
             let mut independent_confirms = 0i32;
             let mut steward_confirms = 0i32;
@@ -1460,7 +1556,10 @@ impl HubGovernanceService {
                 }
             }
 
-            let overturned = r.status == ReportStatus::Overturned;
+            let mut evidence_tier = r.evidence_tier;
+            if evidence_tier == EvidenceTier::E3Corroborated && confirmed_clusters.len() < 2 {
+                evidence_tier = EvidenceTier::E2PeerVerified;
+            }
             let emergency_approved = r.severity == Severity::Critical && steward_confirms >= 2;
 
             incidents.push(
@@ -1470,11 +1569,11 @@ impl HubGovernanceService {
                     operator_cluster_id: r.operator_cluster_id.clone(),
                     category: r.category,
                     severity: r.severity,
-                    evidence_tier: r.evidence_tier,
+                    evidence_tier,
                     server_credibility_at_time: cred,
                     occurred_at_epoch_sec: r.created_at_epoch_sec,
                     local_only: !r.target.is_federatable(),
-                    overturned,
+                    overturned: false,
                     verified_reviewer_count: independent_confirms,
                     emergency_council_approved: emergency_approved,
                 }
@@ -1513,23 +1612,15 @@ impl HubGovernanceService {
         let mut entries = Vec::with_capacity(target_keys.len());
 
         for canonical_key in target_keys {
-            let lookup = self.evaluate_player_risk(&canonical_key, None).await?;
+            let lookup = self.evaluate_risk(&canonical_key, None, true).await?;
             let profile = lookup.profile;
-            if !profile.identity.is_federatable() {
+            if lookup.reports.is_empty() || !profile.identity.is_federatable() {
                 continue;
             }
             if profile.wanted_level == WantedLevel::L0Clean && profile.dynamic_risk <= 0.0 {
                 continue;
             }
-            let latest_report_id = lookup
-                .reports
-                .iter()
-                .find(|r| {
-                    r.status != ReportStatus::Rejected && r.status != ReportStatus::Overturned
-                })
-                .map(|r| r.report_id.clone())
-                .unwrap_or_default();
-
+            let latest_report_id = lookup.reports[0].report_id.clone();
             entries.push(IntelFeedEntry {
                 identity: profile.identity,
                 trust_score: profile.trust_score,
@@ -1570,6 +1661,28 @@ impl HubGovernanceService {
         Ok((feed, etag))
     }
 
+    async fn has_sanction(&self, key: &str, now: i64) -> HubResult<bool> {
+        let uuid = key.rsplit(':').next().unwrap_or(key);
+        for event in self.db.find_punishments_for_player(uuid).await? {
+            if !event.revoked && key.eq_ignore_ascii_case(&event.target.canonical_key())
+                && event.expires_at_epoch_sec.is_none_or(|exp| exp <= 0 || exp > now)
+                && matches!(event.action, EnforcementAction::DenyJoin | EnforcementAction::TempBan | EnforcementAction::SoftQuarantine)
+            {
+                return Ok(true);
+            }
+        }
+        for rr in self.db.find_reports_for_player(key).await? {
+            let r = &rr.report;
+            if key.eq_ignore_ascii_case(&r.target.canonical_key()) && r.status == ReportStatus::Confirmed
+                && matches!(r.severity, Severity::Severe | Severity::Critical)
+                && self.has_stored_evidence(r).await?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     async fn compute_conservative_evasion_risk(&self, identity: &PlayerIdentity) -> HubResult<f64> {
         if !identity.is_federatable() {
             return Ok(0.0);
@@ -1603,10 +1716,7 @@ impl HubGovernanceService {
                 let sanctioned = if let Some(&cached) = sanctioned_cache.get(other_key) {
                     cached
                 } else {
-                    let s = self
-                        .db
-                        .has_active_ban_or_confirmed_severe_report(other_key, now)
-                        .await?;
+                    let s = self.has_sanction(other_key, now).await?;
                     sanctioned_cache.insert(other_key.clone(), s);
                     s
                 };

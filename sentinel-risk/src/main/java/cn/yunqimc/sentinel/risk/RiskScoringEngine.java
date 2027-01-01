@@ -38,7 +38,6 @@ public final class RiskScoringEngine {
     private static final double VELOCITY_HALF_LIFE_HOURS = 48.0;
     private static final long RECIDIVISM_WINDOW_SECONDS = 180L * SECONDS_PER_DAY_LONG;
     private static final double DAILY_PLAYTIME_CAP_HOURS = 2.0;
-    private static final double LOCAL_E0_WEIGHT = 0.30;
     private static final long MAX_FUTURE_SKEW_SECONDS = 300L;
     private static final double MIN_ACTIVE_DECAYED_IMPACT = 0.5;
     private static final double EPS = 1e-9;
@@ -77,7 +76,7 @@ public final class RiskScoringEngine {
         boolean federatable = id.isFederatable();
 
         int overturnedCount = 0;
-        int ignoredFedE0Count = 0;
+        int ignoredE0Count = 0;
         int ignoredFutureCount = 0;
         List<AdjudicatedIncident> fedIncidents = new ArrayList<>();
         List<AdjudicatedIncident> localIncidents = new ArrayList<>();
@@ -91,14 +90,12 @@ public final class RiskScoringEngine {
                 ignoredFutureCount++;
                 continue;
             }
-            if (inc.localOnly()) {
+            if (inc.evidenceTier() == EvidenceTier.E0_ASSERTION) {
+                ignoredE0Count++;
+            } else if (inc.localOnly()) {
                 localIncidents.add(inc);
             } else if (federatable) {
-                if (inc.evidenceTier() == EvidenceTier.E0_ASSERTION) {
-                    ignoredFedE0Count++;
-                } else {
-                    fedIncidents.add(inc);
-                }
+                fedIncidents.add(inc);
             }
         }
 
@@ -113,8 +110,8 @@ public final class RiskScoringEngine {
             explanations.add("Excluded " + ignoredFutureCount + " future-dated incident(s) (> "
                     + MAX_FUTURE_SKEW_SECONDS + "s ahead of evaluation clock).");
         }
-        if (ignoredFedE0Count > 0) {
-            explanations.add("Excluded " + ignoredFedE0Count + " federated E0 assertion-only report(s) (0.0 federated impact).");
+        if (ignoredE0Count > 0) {
+            explanations.add("Excluded " + ignoredE0Count + " E0 assertion-only report(s) (0.0 impact).");
         }
 
         // 1. Federated Risk with recidivism, half-life decay, and per-operator-cluster cap
@@ -281,17 +278,10 @@ public final class RiskScoringEngine {
         if (incident.overturned() || isFutureDated(incident.occurredAtEpochSec(), nowEpochSec)) {
             return 0.0;
         }
-        double evidenceWeight;
-        if (localMode) {
-            evidenceWeight = incident.evidenceTier() == EvidenceTier.E0_ASSERTION
-                    ? LOCAL_E0_WEIGHT
-                    : incident.evidenceTier().weightMultiplier();
-        } else {
-            if (incident.localOnly() || incident.evidenceTier() == EvidenceTier.E0_ASSERTION) {
-                return 0.0;
-            }
-            evidenceWeight = incident.evidenceTier().weightMultiplier();
+        if ((!localMode && incident.localOnly()) || incident.evidenceTier() == EvidenceTier.E0_ASSERTION) {
+            return 0.0;
         }
+        double evidenceWeight = incident.evidenceTier().weightMultiplier();
         double credibility = incident.serverCredibilityAtTime();
         if (evidenceWeight <= 0.0 || credibility <= 0.0) {
             return 0.0;
@@ -584,9 +574,7 @@ public final class RiskScoringEngine {
             if (isFutureDated(inc.occurredAtEpochSec(), nowEpochSec) || inc.occurredAtEpochSec() < minEpochSec) {
                 continue;
             }
-            boolean hasSubstantiveEvidence = inc.localOnly()
-                    || inc.evidenceTier().isAtLeast(EvidenceTier.E1_TELEMETRY);
-            if (!hasSubstantiveEvidence) {
+            if (!inc.evidenceTier().isAtLeast(EvidenceTier.E1_TELEMETRY)) {
                 continue;
             }
             if (inc.severity().rank() >= Severity.MODERATE.rank()

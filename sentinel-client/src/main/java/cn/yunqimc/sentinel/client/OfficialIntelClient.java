@@ -138,8 +138,9 @@ public final class OfficialIntelClient implements AutoCloseable {
     private final Object syncLock = new Object();
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
-    private volatile Map<String, IntelFeedEntry> entriesByCanonicalKey = Map.of();
-    private volatile SignedIntelFeed currentFeed;
+    // Publish the index and its signed validity window together, including during refresh.
+    private record Snapshot(SignedIntelFeed feed, Map<String, IntelFeedEntry> entries) {}
+    private volatile Snapshot snapshot = new Snapshot(null, Map.of());
     private volatile TrustPin localTrustPin;
     private volatile String lastEtag = "";
     private volatile long lastSyncAttemptEpochSec = 0L;
@@ -258,7 +259,7 @@ public final class OfficialIntelClient implements AutoCloseable {
                     return false;
                 }
                 installVerifiedFeedLocked(cached);
-                lastMessage = ver.expired() ? "Loaded verified cached feed (stale)" : "Loaded verified cached feed";
+                lastMessage = !fresh(cached, nowSec) ? "Loaded verified cached feed (stale)" : "Loaded verified cached feed";
                 return true;
             } catch (IOException | RuntimeException e) {
                 LOG.warn("Failed loading cached official intel feed from {}: {}", cacheFile, e.getMessage());
@@ -275,7 +276,16 @@ public final class OfficialIntelClient implements AutoCloseable {
         if (!config.enabled() || identity == null || !identity.isFederatable()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(entriesByCanonicalKey.get(identity.canonicalKey()));
+        Snapshot view = snapshot;
+        if (closed.get() || !fresh(view.feed(), clock.instant().getEpochSecond())) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(view.entries().get(identity.canonicalKey()));
+    }
+
+    private static boolean fresh(SignedIntelFeed feed, long now) {
+        return feed != null && now < feed.expiresAtEpochSec()
+                && feed.generatedAtEpochSec() <= now + IntelFeedCrypto.MAX_FUTURE_SKEW_SEC;
     }
 
     /**
@@ -333,30 +343,31 @@ public final class OfficialIntelClient implements AutoCloseable {
         if (!config.enabled() || !config.hasHubUrl() || closed.get()) {
             lastSyncStatus = SyncStatus.DISABLED;
             lastMessage = "Official intel disabled";
-            return new SyncResult(SyncStatus.DISABLED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+            return new SyncResult(SyncStatus.DISABLED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
         }
         if (!config.isTransportAllowed()) {
             String msg = "Refused insecure non-HTTPS remote official intel URL: " + config.hubUrl();
             lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
             lastMessage = msg;
             LOG.warn(msg);
-            return new SyncResult(SyncStatus.VERIFICATION_FAILED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), msg, null);
+            return new SyncResult(SyncStatus.VERIFICATION_FAILED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), msg, null);
         }
 
         synchronized (syncLock) {
             long nowSec = clock.instant().getEpochSecond();
             lastSyncAttemptEpochSec = nowSec;
 
-            String sendEtag = (currentFeed != null && !lastEtag.isBlank()) ? lastEtag : null;
+            SignedIntelFeed currentFeed = snapshot.feed();
+            String sendEtag = fresh(currentFeed, nowSec) && !lastEtag.isBlank() ? lastEtag : null;
             HttpGetResult res = executeAnonymousGet("/api/v1/intel/feed", sendEtag);
             if (res.transportError()) {
                 consecutiveFailures++;
                 lastSyncStatus = SyncStatus.OFFLINE_OR_ERROR;
                 lastMessage = "Network unreachable: " + res.error();
-                return new SyncResult(SyncStatus.OFFLINE_OR_ERROR, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                return new SyncResult(SyncStatus.OFFLINE_OR_ERROR, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
             }
 
-            if (res.statusCode() == 304 && currentFeed != null) {
+            if (res.statusCode() == 304 && sendEtag != null) {
                 PublicKey pinnedPub = resolveExpectedHubPublicKey();
                 if (config.verifySth() && pinnedPub != null) {
                     SthVerificationResult sthRes = verifySthWithHub(pinnedPub, currentFeed.auditTreeSize());
@@ -364,21 +375,24 @@ public final class OfficialIntelClient implements AutoCloseable {
                         consecutiveFailures++;
                         lastSyncStatus = SyncStatus.EQUIVOCATION_DETECTED;
                         lastMessage = "Hub STH equivocation detected: " + sthRes.message();
-                        return new SyncResult(SyncStatus.EQUIVOCATION_DETECTED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, sthRes.equivocationAlert());
+                        return new SyncResult(SyncStatus.EQUIVOCATION_DETECTED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, sthRes.equivocationAlert());
                     }
+                }
+                if (!fresh(currentFeed, clock.instant().getEpochSecond())) {
+                    return expiredSync();
                 }
                 consecutiveFailures = 0;
                 lastSuccessfulSyncEpochSec = nowSec;
                 lastSyncStatus = SyncStatus.NOT_MODIFIED;
                 lastMessage = "Feed unchanged (HTTP 304)";
-                return new SyncResult(SyncStatus.NOT_MODIFIED, entriesByCanonicalKey.size(), currentFeed.hubKeyId(), currentFeed.auditTreeSize(), lastMessage, null);
+                return new SyncResult(SyncStatus.NOT_MODIFIED, snapshot.entries().size(), currentFeed.hubKeyId(), currentFeed.auditTreeSize(), lastMessage, null);
             }
 
             if (res.statusCode() < 200 || res.statusCode() >= 300 || res.body().isBlank()) {
                 consecutiveFailures++;
                 lastSyncStatus = SyncStatus.OFFLINE_OR_ERROR;
                 lastMessage = "HTTP " + res.statusCode() + " from official intel feed";
-                return new SyncResult(SyncStatus.OFFLINE_OR_ERROR, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                return new SyncResult(SyncStatus.OFFLINE_OR_ERROR, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
             }
 
             SignedIntelFeed parsed;
@@ -388,35 +402,35 @@ public final class OfficialIntelClient implements AutoCloseable {
                 consecutiveFailures++;
                 lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
                 lastMessage = "Malformed SignedIntelFeed JSON: " + e.getMessage();
-                return new SyncResult(SyncStatus.VERIFICATION_FAILED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                return new SyncResult(SyncStatus.VERIFICATION_FAILED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
             }
 
             PublicKey expectedPub = resolveExpectedHubPublicKey();
-            IntelFeedCrypto.VerificationResult ver = IntelFeedCrypto.verifyFeed(parsed, expectedPub, nowSec, false);
+            IntelFeedCrypto.VerificationResult ver = IntelFeedCrypto.verifyFeed(parsed, expectedPub, clock.instant().getEpochSecond(), false);
             if (!ver.valid()) {
                 consecutiveFailures++;
                 lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
                 lastMessage = "Signed intel feed verification failed: " + ver.reason();
                 LOG.warn("Rejected official intel feed from {}: {}", config.hubUrl(), ver.reason());
-                return new SyncResult(SyncStatus.VERIFICATION_FAILED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                return new SyncResult(SyncStatus.VERIFICATION_FAILED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
             }
 
             // Monotonicity / anti-rollback check against previously accepted feed from same origin
-            SignedIntelFeed prev = this.currentFeed;
+            SignedIntelFeed prev = currentFeed;
             if (prev != null && prev.origin().equals(parsed.origin())) {
                 if (parsed.auditTreeSize() < prev.auditTreeSize()) {
                     consecutiveFailures++;
                     lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
                     lastMessage = "Feed auditTreeSize rollback detected (" + prev.auditTreeSize() + " -> " + parsed.auditTreeSize() + ")";
                     LOG.error("CRITICAL: {}", lastMessage);
-                    return new SyncResult(SyncStatus.VERIFICATION_FAILED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                    return new SyncResult(SyncStatus.VERIFICATION_FAILED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
                 }
                 if (parsed.generatedAtEpochSec() < prev.generatedAtEpochSec()) {
                     consecutiveFailures++;
                     lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
                     lastMessage = "Feed timestamp rollback detected (" + prev.generatedAtEpochSec() + " -> " + parsed.generatedAtEpochSec() + ")";
                     LOG.warn(lastMessage);
-                    return new SyncResult(SyncStatus.VERIFICATION_FAILED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                    return new SyncResult(SyncStatus.VERIFICATION_FAILED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
                 }
             }
 
@@ -430,7 +444,7 @@ public final class OfficialIntelClient implements AutoCloseable {
                     lastSyncStatus = SyncStatus.EQUIVOCATION_DETECTED;
                     lastMessage = "Hub transparency log equivocation detected: " + sthRes.message();
                     LOG.error("CRITICAL: {}", lastMessage);
-                    return new SyncResult(SyncStatus.EQUIVOCATION_DETECTED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, sthRes.equivocationAlert());
+                    return new SyncResult(SyncStatus.EQUIVOCATION_DETECTED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, sthRes.equivocationAlert());
                 }
                 if (sthRes != null && sthRes.verified() && sthRes.latestSth() != null
                         && sthRes.latestSth().treeSize() < parsed.auditTreeSize()) {
@@ -438,8 +452,12 @@ public final class OfficialIntelClient implements AutoCloseable {
                     lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
                     lastMessage = "Feed claims auditTreeSize=" + parsed.auditTreeSize()
                             + " beyond verified STH treeSize=" + sthRes.latestSth().treeSize();
-                    return new SyncResult(SyncStatus.VERIFICATION_FAILED, entriesByCanonicalKey.size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+                    return new SyncResult(SyncStatus.VERIFICATION_FAILED, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
                 }
+            }
+
+            if (!fresh(parsed, clock.instant().getEpochSecond())) {
+                return expiredSync();
             }
 
             // Persist HTTPS TOFU trust pin on first verified bootstrap (if no explicit config pin)
@@ -466,6 +484,13 @@ public final class OfficialIntelClient implements AutoCloseable {
         }
     }
 
+    private SyncResult expiredSync() {
+        consecutiveFailures++;
+        lastSyncStatus = SyncStatus.VERIFICATION_FAILED;
+        lastMessage = "Feed outside signed validity window during sync";
+        return new SyncResult(lastSyncStatus, snapshot.entries().size(), pinnedHubKeyId(), currentAuditTreeSize(), lastMessage, null);
+    }
+
     /**
      * Clears local TOFU trust pin and STH pin (explicit owner action only, e.g. after announced key rotation).
      */
@@ -479,15 +504,16 @@ public final class OfficialIntelClient implements AutoCloseable {
     }
 
     public IntelStatusSnapshot status() {
-        SignedIntelFeed feed = this.currentFeed;
+        Snapshot view = snapshot;
+        SignedIntelFeed feed = view.feed();
         long now = clock.instant().getEpochSecond();
-        boolean stale = feed != null && now > feed.expiresAtEpochSec();
+        boolean stale = feed != null && !fresh(feed, now);
         return new IntelStatusSnapshot(
                 config.enabled(),
                 config.hubUrl(),
                 trustMode(),
                 pinnedHubKeyId(),
-                entriesByCanonicalKey.size(),
+                view.entries().size(),
                 feed != null ? feed.generatedAtEpochSec() : 0L,
                 feed != null ? feed.expiresAtEpochSec() : 0L,
                 stale,
@@ -523,7 +549,7 @@ public final class OfficialIntelClient implements AutoCloseable {
         if (pin != null && pin.hubKeyId() != null) {
             return pin.hubKeyId();
         }
-        SignedIntelFeed feed = this.currentFeed;
+        SignedIntelFeed feed = snapshot.feed();
         return feed != null ? feed.hubKeyId() : "";
     }
 
@@ -532,7 +558,7 @@ public final class OfficialIntelClient implements AutoCloseable {
         if (pinnedSth != null) {
             return pinnedSth.treeSize();
         }
-        SignedIntelFeed feed = this.currentFeed;
+        SignedIntelFeed feed = snapshot.feed();
         return feed != null ? feed.auditTreeSize() : 0L;
     }
 
@@ -564,8 +590,8 @@ public final class OfficialIntelClient implements AutoCloseable {
                 map.put(entry.identity().canonicalKey(), entry);
             }
         }
-        this.entriesByCanonicalKey = Collections.unmodifiableMap(map);
-        this.currentFeed = feed;
+        this.snapshot = new Snapshot(feed, Collections.unmodifiableMap(map));
+        this.lastEtag = "";
     }
 
     private SthVerificationResult verifySthWithHub(PublicKey hubPub, long expectedMinTreeSize) {

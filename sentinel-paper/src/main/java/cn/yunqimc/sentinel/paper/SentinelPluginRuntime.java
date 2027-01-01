@@ -1253,6 +1253,10 @@ public final class SentinelPluginRuntime {
             Long expiresAtEpochSec
     ) {
         long now = Instant.now().getEpochSecond();
+        if ((action == EnforcementAction.TEMP_BAN || action == EnforcementAction.SOFT_QUARANTINE)
+                && (expiresAtEpochSec == null || expiresAtEpochSec <= now)) {
+            throw new IllegalArgumentException("Temporary action requires a future expiry");
+        }
         String eventId = "pun_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
         String safeReason = reason == null ? "" : reason.trim();
         String linkedBundleSha = resolveLinkedBundleSha256(localStore, target);
@@ -1554,6 +1558,7 @@ public final class SentinelPluginRuntime {
         // Already running off-tick on AnomalyShieldService's asyncExecutor or /ys simulate async worker.
         SentinelConfig cfg = this.config;
         FederationClient client = this.federationClient;
+        if (outcome.alert().actor() != null && outcome.alert().actor().username().startsWith("[SIM]")) return;
         if (cfg.anomalyMonitor().autoReportToHub()
                 && client != null
                 && cfg.federation().effectiveConsentTier().allowsEvidenceUpload()

@@ -89,7 +89,12 @@ class YunqiSentinelVelocityPluginTest {
 
         HttpServer hub = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         hub.createContext("/api/v1/players/", exchange -> {
-            hubRequests.incrementAndGet();
+            int request = hubRequests.incrementAndGet();
+            if (request == 3) {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+                return;
+            }
             String rawUri = exchange.getRequestURI().toString();
             lastPathAndQuery.set(rawUri);
 
@@ -112,7 +117,7 @@ class YunqiSentinelVelocityPluginTest {
                     WantedLevel.L4_WANTED,
                     3,
                     2,
-                    1_750_000_000L,
+                    java.time.Instant.now().getEpochSecond() - (request == 4 ? 3600L : 0L),
                     List.of("Corroborated griefing across clusters")
             );
             byte[] body = SentinelGson.compact().toJson(profile).getBytes(StandardCharsets.UTF_8);
@@ -217,6 +222,17 @@ class YunqiSentinelVelocityPluginTest {
                     lastPathAndQuery.get()
             );
             assertFalse(javaEvent.getResult().isAllowed());
+
+            // Reconnect: outage, outdated response, then fresh L4 again.
+            for (int attempt = 3; attempt <= 5; attempt++) {
+                LoginEvent retry = new LoginEvent(stubPlayer(javaUuid, "OnlineGriefer", true));
+                plugin.onLogin(retry).execute(new Continuation() {
+                    public void resume() {}
+                    public void resumeWithException(Throwable error) { throw new AssertionError(error); }
+                });
+                assertEquals(attempt, hubRequests.get());
+                assertEquals(attempt != 5, retry.getResult().isAllowed());
+            }
         } finally {
             plugin.onProxyShutdown(new ProxyShutdownEvent());
             hub.stop(0);

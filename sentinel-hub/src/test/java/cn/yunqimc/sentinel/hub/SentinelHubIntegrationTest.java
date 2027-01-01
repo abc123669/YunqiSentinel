@@ -278,6 +278,9 @@ class SentinelHubIntegrationTest {
         assertEquals(201, appealResp.statusCode(), appealResp.body());
         AppealCase appeal = fromJson(appealResp.body(), AppealCase.class);
         assertEquals("OPEN", appeal.status());
+        assertEquals(409, postJson("/api/v1/reports/" + reportId + "/vote", confirmVoteJson,
+                bearer(creds.ownerToken())).statusCode());
+        assertEquals(0.0, server.service().evaluatePlayerRisk(griefActor.uuid()).profile().dynamicRisk());
 
         // Same-cluster reviewer cannot resolve appeal -> 403
         String overturnJson = toJson(new HubModels.AppealResolveRequest("OVERTURN", "Confirmed authorized test area"));
@@ -353,6 +356,9 @@ class SentinelHubIntegrationTest {
                 HubModels.PlayerRiskLookupResponse.class
         );
         assertEquals(6, risk.reports().size());
+        assertEquals(0.0, risk.profile().dynamicRisk());
+        assertEquals(0, risk.profile().activeStrikeCount());
+        assertEquals(WantedLevel.L0_CLEAN, risk.profile().wantedLevel());
         assertTrue(risk.profile().federatedRisk() <= 44.0,
                 "Per-cluster cap M_cap=26 must bound single-cluster federatedRisk <= 43.89, got " + risk.profile().federatedRisk());
         assertTrue(risk.profile().wantedLevel().level() <= WantedLevel.L2_CAUTION.level(),
@@ -376,6 +382,7 @@ class SentinelHubIntegrationTest {
         HubModels.ReportSubmissionResponse created = fromJson(resp.body(), HubModels.ReportSubmissionResponse.class);
         assertTrue(created.escalatedToSteward());
         assertEquals(ReportStatus.ESCALATED_STEWARD, created.report().status());
+        assertEquals(0.0, server.service().evaluatePlayerRisk(abusiveOp.uuid()).profile().dynamicRisk());
 
         // Ordinary Reviewer cannot resolve Steward-escalated case -> 403
         String voteJson = toJson(new HubModels.VoteSubmissionRequest("CONFIRM", Severity.SEVERE, EvidenceTier.E2_PEER_VERIFIED, "Confirmed"));
@@ -717,6 +724,46 @@ class SentinelHubIntegrationTest {
                 tamperNode.publicKeyBase64, "Paper", "1.21.11", "1.0.0", null, null
         ));
         assertEquals(403, postSigned(tamperNode, "/api/v1/servers/register", rejoinBody).statusCode());
+    }
+
+    @Test
+    void metadataAndBystandersCannotBePromotedAndNamesCannotMergeAccounts() throws Exception {
+        TestServerNode node = enrollServer("Evidence", "cluster-evidence", GovernanceRole.MEMBER_SERVER);
+        PlayerIdentity target = PlayerIdentity.online(UUID.randomUUID().toString(), "SharedName");
+        PlayerIdentity other = PlayerIdentity.online(UUID.randomUUID().toString(), "SharedName");
+        long now = Instant.now().getEpochSecond();
+        var metadata = EvidenceBundleCrypto.createArtifact("report-metadata", "application/json", List.of(),
+                "{\"summary\":\"claim\",\"blocksDestroyed\":500}");
+        var nearby = EvidenceBundleCrypto.createArtifact("forensic-records", "application/json", List.of(),
+                "[{\"actorId\":\"" + other.uuid() + "\",\"action\":\"BLOCK_BREAK\"}]");
+        var weak = EvidenceBundleCrypto.signBundle(node.keyPair.getPrivate(), new EvidenceBundle(
+                EvidenceBundle.CURRENT_VERSION, "bnd_weak", node.keyId, "0".repeat(64), now, target,
+                IncidentCategory.TNT_ABUSE, Severity.CRITICAL, EvidenceTier.E1_TELEMETRY, now - 60, now,
+                false, "Nearby only", List.of(metadata, nearby), "", null));
+        var linked = EvidenceBundleCrypto.createArtifact("forensic-records", "application/json", List.of(),
+                "[{\"causeId\":\"" + other.canonicalKey() + "\",\"action\":\"TNT_PRIME\"}]");
+        var strong = EvidenceBundleCrypto.signBundle(node.keyPair.getPrivate(), new EvidenceBundle(
+                EvidenceBundle.CURRENT_VERSION, "bnd_strong", node.keyId, "0".repeat(64), now, other,
+                IncidentCategory.TNT_ABUSE, Severity.CRITICAL, EvidenceTier.E1_TELEMETRY, now - 60, now,
+                false, "Telemetry", List.of(linked), "", null));
+        for (var bundle : List.of(weak, strong)) {
+            var req = new HubModels.ReportSubmissionRequest(null, null, bundle.subject(), false, "", false,
+                    IncidentCategory.TNT_ABUSE, Severity.CRITICAL, EvidenceTier.E3_CORROBORATED, "Claim", bundle);
+            var response = postSigned(node, "/api/v1/reports", toJson(req));
+            assertEquals(201, response.statusCode(), response.body());
+            var report = fromJson(response.body(), HubModels.ReportSubmissionResponse.class).report();
+            assertEquals(bundle == weak ? EvidenceTier.E0_ASSERTION : EvidenceTier.E1_TELEMETRY, report.evidenceTier());
+            var vote = postJson("/api/v1/reports/" + report.reportId() + "/vote",
+                    toJson(new HubModels.VoteSubmissionRequest("CONFIRM", Severity.CRITICAL,
+                            EvidenceTier.E3_CORROBORATED, "Reviewed")), bearer(creds.reviewerToken()));
+            assertEquals(200, vote.statusCode(), vote.body());
+            var result = fromJson(vote.body(), HubModels.VoteSubmissionResponse.class).report();
+            assertEquals(ReportStatus.CONFIRMED, result.status());
+            assertEquals(bundle == weak ? EvidenceTier.E0_ASSERTION : EvidenceTier.E2_PEER_VERIFIED, result.evidenceTier());
+        }
+        assertEquals(400, get("/api/v1/players/SharedName/risk").statusCode());
+        assertEquals(0.0, server.service().evaluatePlayerRisk(target.uuid()).profile().dynamicRisk());
+        assertTrue(server.service().evaluatePlayerRisk(other.uuid()).profile().dynamicRisk() > 0.0);
     }
 
     @Test
@@ -1223,11 +1270,13 @@ class SentinelHubIntegrationTest {
         AppealCase confAppeal = fromJson(postJson("/api/v1/appeals",
                 toJson(new HubModels.AppealSubmitRequest(confSub.report().reportId(), confSub.appealToken(), "Dispute confirmed")),
                 Map.of()).body(), AppealCase.class);
+        assertEquals(0.0, server.service().evaluatePlayerRisk(onlinePlayer.uuid()).profile().dynamicRisk());
         HubModels.AppealResolveResponse upheldConf = fromJson(postJson("/api/v1/appeals/" + confAppeal.appealId() + "/resolve",
                 toJson(new HubModels.AppealResolveRequest("UPHOLD", "Evidence stands")),
                 bearer(creds.reviewerToken())).body(), HubModels.AppealResolveResponse.class);
         assertEquals(ReportStatus.CONFIRMED, upheldConf.report().status(),
                 "UPHOLD on previously CONFIRMED report MUST restore CONFIRMED");
+        assertTrue(server.service().evaluatePlayerRisk(onlinePlayer.uuid()).profile().dynamicRisk() > 0.0);
 
         // Now overturn via a second appeal and verify subsequent appeal on OVERTURNED returns 400
         AppealCase ovAppeal = fromJson(postJson("/api/v1/appeals",
