@@ -147,4 +147,15 @@ class AdminAbuseDetectorTest {
         assertFalse(res.looksLikeNormalModeration());
         assertFalse(res.recommendEmergencyBrake());
     }
+    @Test void weakCountsDoNotAccumulatePrivilegeOrLagBonuses() {
+        for (boolean staff : new boolean[]{false, true}) {
+            for (double mspt : new double[]{12, 55, 150}) {
+                var result = detector.evaluate(new ActorTelemetrySnapshot(staff, 12, 10, 1, 30, 200, 6, mspt, 10));
+                assertFalse(result.anomalous());
+                assertFalse(result.recommendEmergencyBrake());
+                assertFalse(detector.evaluate(new ActorTelemetrySnapshot(staff, 0, 0, 0, 0, 500, 15, mspt, 10))
+                        .recommendEmergencyBrake());
+            }
+        }
+    }
 }

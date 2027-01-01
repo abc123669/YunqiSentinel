@@ -11,6 +11,7 @@ import cn.yunqimc.sentinel.api.model.EvidenceTier;
 import cn.yunqimc.sentinel.api.model.FederationReport;
 import cn.yunqimc.sentinel.api.model.ForensicQuery;
 import cn.yunqimc.sentinel.api.model.ForensicRecord;
+import cn.yunqimc.sentinel.api.model.ForensicAction;
 import cn.yunqimc.sentinel.api.model.IdentityNamespace;
 import cn.yunqimc.sentinel.api.model.IncidentCategory;
 import cn.yunqimc.sentinel.api.model.IpCategory;
@@ -240,6 +241,7 @@ public final class SentinelPluginRuntime {
             CryptoUtils.zeroize(passphrase);
         }
 
+        localStore.bindLocalServer(serverKeyId());
         this.anomalyShield = new AnomalyShieldService(
                 this::config,
                 abuseDetector,
@@ -418,6 +420,7 @@ public final class SentinelPluginRuntime {
         scheduler.runAsyncRepeating(() -> {
             if (shuttingDown.get()) return;
             evictStalePreLoginCaches();
+            localStore.expireRestrictions(Instant.now().getEpochSecond());
             reportCooldowns.evictExpired();
             AnomalyShieldService shield = this.anomalyShield;
             if (shield != null) {
@@ -479,6 +482,29 @@ public final class SentinelPluginRuntime {
         }
     }
 
+    static long syncCursor(long since, long startedAt, int count) {
+        // since=0 is a newest-first bootstrap snapshot. Never skip a truncated incremental page.
+        if (count == 0 || (since > 0 && count >= 100)) return since;
+        return Math.max(since, startedAt - 5L);
+    }
+
+    // The Hub does not expose updated_at. Advance a saturated page only if its last row
+    // also occurs in the next window, proving the two windows overlap. Bound extra calls.
+    private long probeSyncWindow(FederationClient client, long since, long startedAt, List<PunishmentSyncEvent> page) {
+        var tail = page.get(page.size() - 1);
+        long step = Math.max(1L, (startedAt - since) / 2);
+        for (int i = 0; i < 4 && since + step < startedAt; i++) {
+            var probe = client.fetchPunishmentsSince(since + step);
+            if (probe.contains(tail)) {
+                probe.forEach(localStore::mergeSyncedPunishment);
+                return since + step;
+            }
+            if (step == 1) break;
+            step = Math.max(1L, step / 8);
+        }
+        return since;
+    }
+
     private void runFederationSyncTick() {
         if (shuttingDown.get()) {
             return;
@@ -497,22 +523,23 @@ public final class SentinelPluginRuntime {
             }
         }
 
-        // Sync cross-server punishments & revocations
+        // Hub filters by updated_at, but the wire event only exposes issuedAt. Never use the
+        // latter as a cursor (especially for revocations). Empty also means transport failure.
+        long startedAt = Instant.now().getEpochSecond();
         long since = localStore.getLastPunishmentSyncEpochSec();
+        if (since > startedAt) since = 0; // heal a legacy future-dated issuer watermark
         List<PunishmentSyncEvent> events = client.fetchPunishmentsSince(since);
-        long maxTs = since;
-        for (PunishmentSyncEvent ev : events) {
-            localStore.savePunishment(ev);
-            if (ev.issuedAtEpochSec() > maxTs) {
-                maxTs = ev.issuedAtEpochSec();
-            }
-            if (ev.revoked() && ev.target() != null && serverKeyId().equals(ev.serverKeyId())) {
-                localStore.clearQuarantine(ev.target().uuid());
+        events.forEach(localStore::mergeSyncedPunishment);
+        long next = syncCursor(since, startedAt, events.size());
+        if (events.size() >= 100 && since > 0) {
+            next = probeSyncWindow(client, since, startedAt, events);
+            if (next == since) {
+                // Same-second overflow cannot be paged on this protocol. Preserve the cursor.
+                client.fetchPunishmentsSince(0).forEach(localStore::mergeSyncedPunishment);
+                plugin.getLogger().warning("Punishment sync page saturated; no verified overlap at " + since);
             }
         }
-        if (maxTs > since) {
-            localStore.setLastPunishmentSyncEpochSec(maxTs);
-        }
+        if (next > since) localStore.setLastPunishmentSyncEpochSec(next);
 
         // Verify Hub transparency log STH consistency if Hub public key is pinned
         String hubPubB64 = cfg.federation().hubPublicKeyBase64();
@@ -845,7 +872,7 @@ public final class SentinelPluginRuntime {
         if (player == null) {
             return false;
         }
-        Optional<LocalGovernanceStore.QuarantineRecord> rec = localStore.activeQuarantine(player.getUniqueId().toString());
+        Optional<LocalGovernanceStore.QuarantineRecord> rec = localStore.activeFor(resolveIdentity(player.getUniqueId(), player.getName()));
         if (rec.isEmpty()) {
             return false;
         }
@@ -857,6 +884,11 @@ public final class SentinelPluginRuntime {
     }
 
     // ---- Signed Evidence Bundles & Reporting ----
+
+    static boolean targetTelemetry(PlayerIdentity target, String actor, String cause, ForensicAction action) {
+        return action != null && action != ForensicAction.PLAYER_JOIN && action != ForensicAction.PLAYER_QUIT
+                && (target.canonicalKey().equals(actor) || target.canonicalKey().equals(cause));
+    }
 
     public EvidenceBundle createSignedEvidenceBundle(
             PlayerIdentity target,
@@ -890,27 +922,24 @@ public final class SentinelPluginRuntime {
                 SentinelGson.compact().toJson(meta)
         ));
 
+        EvidenceTier tier = EvidenceTier.E0_ASSERTION;
         ForensicEngine engine = this.forensicEngine;
         if (engine != null) {
             try {
                 ForensicQuery q = new ForensicQuery(
                         world, cx, cy, cz, (world != null && cx != null && cz != null) ? radius : null,
-                        target.username().isBlank() ? null : target.username(),
+                        target.canonicalKey(),
                         null, sinceSec, nowSec, 100, true
                 );
-                List<ForensicRecord> records = engine.query(q);
-                if (records.isEmpty() && world != null && cx != null && cz != null) {
-                    // Also attach nearby spatial records around the reported site if actor filter yielded none
-                    ForensicQuery spatialOnly = new ForensicQuery(
-                            world, cx, cy, cz, radius, null, null, sinceSec, nowSec, 50, true
-                    );
-                    records = engine.query(spatialOnly);
-                }
+                // Name matches and nearby bystanders alone are not evidence against this target.
+                List<ForensicRecord> records = engine.query(q).stream()
+                        .filter(row -> targetTelemetry(target, row.actorId(), row.causeId(), row.action())).toList();
                 if (!records.isEmpty()) {
                     artifacts.add(EvidenceBundleCrypto.createArtifact(
                             "forensic-records", "application/json", List.of("rawIp", "privateChat"),
                             SentinelGson.compact().toJson(records)
                     ));
+                    tier = EvidenceTier.E1_TELEMETRY;
                 }
             } catch (IOException e) {
                 plugin.getLogger().warning("Could not query forensics for evidence bundle: " + e.getMessage());
@@ -927,7 +956,7 @@ public final class SentinelPluginRuntime {
                 target,
                 category,
                 severity,
-                EvidenceTier.E1_TELEMETRY,
+                tier,
                 sinceSec,
                 nowSec,
                 targetIsPrivileged,
@@ -977,7 +1006,7 @@ public final class SentinelPluginRuntime {
                 targetIsPrivileged,
                 effectiveCat,
                 severity,
-                EvidenceTier.E1_TELEMETRY,
+                signedBundle.evidenceTier(),
                 safeReason,
                 signedBundle.bundleId(),
                 bundleSha,
@@ -992,7 +1021,8 @@ public final class SentinelPluginRuntime {
         SubmissionReceipt receipt = null;
 
         FederationClient client = this.federationClient;
-        if (client != null && config.federation().effectiveConsentTier().allowsEvidenceUpload() && target.isFederatable()) {
+        if (signedBundle.evidenceTier() != EvidenceTier.E0_ASSERTION && client != null
+                && config.federation().effectiveConsentTier().allowsEvidenceUpload() && target.isFederatable()) {
             receipt = client.submitReport(report, signedBundle);
             deliveryStatus = receipt.status().name();
             if (receipt.appealToken() != null && !receipt.appealToken().isBlank()) {
@@ -1037,7 +1067,8 @@ public final class SentinelPluginRuntime {
         String cleanReportId = reportId.trim();
         String cleanToken = appealToken.trim();
         FederationClient client = this.federationClient;
-        boolean hubEnabled = client != null && config.federation().effectiveConsentTier().allowsEvidenceUpload();
+        boolean hubEnabled = client != null && config.federation().effectiveConsentTier().allowsEvidenceUpload()
+                && localStore.findReport(cleanReportId).map(e -> e.report().evidenceTier() != EvidenceTier.E0_ASSERTION).orElse(true);
 
         return submitAppealWithDependencies(
                 cleanReportId,
@@ -1124,6 +1155,19 @@ public final class SentinelPluginRuntime {
         return new MergedRisk(localProfile, "HYBRID(LOCAL+HUB)");
     }
 
+    private static boolean validProfile(PlayerIdentity id, RiskProfile profile) {
+        return profile.identity() != null && id.canonicalKey().equals(profile.identity().canonicalKey())
+                && profile.wantedLevel() != null && Double.isFinite(profile.dynamicRisk());
+    }
+
+    static EnforcementAction supportedAction(RiskProfile profile, EnforcementAction configured) {
+        if (profile.evasionRisk() > 0 && profile.activeStrikeCount() <= 0
+                && profile.localRisk() <= 0 && profile.federatedRisk() <= 0
+                && (configured == EnforcementAction.DENY_JOIN || configured == EnforcementAction.TEMP_BAN
+                || configured == EnforcementAction.SOFT_QUARANTINE)) return EnforcementAction.STAFF_ALERT;
+        return configured;
+    }
+
     public EvaluatedRiskResult evaluatePlayerRisk(PlayerIdentity identity) {
         long now = Instant.now().getEpochSecond();
         List<AdjudicatedIncident> localIncidents = localStore.getLocalIncidents(identity);
@@ -1136,7 +1180,7 @@ public final class SentinelPluginRuntime {
         // 1. O(1) zero-egress RAM lookup from verified official signed intel feed (never blocks login!)
         OfficialIntelClient intel = this.officialIntelClient;
         if (intel != null && identity.isFederatable() && config.effectiveOfficialIntelEnabled()) {
-            externalProfile = intel.lookupRiskProfile(identity).orElse(null);
+            externalProfile = intel.lookupRiskProfile(identity).filter(profile -> validProfile(identity, profile)).orElse(null);
             if (externalProfile != null) {
                 externalSource = "OFFICIAL_INTEL(SIGNED)";
             }
@@ -1145,7 +1189,7 @@ public final class SentinelPluginRuntime {
         // 2. Live Federation Hub lookup ONLY when explicitly joined & ConsentTier >= TIER_1_READ_ONLY
         FederationClient client = this.federationClient;
         if (client != null && identity.isFederatable() && config.federation().effectiveConsentTier().allowsRead()) {
-            RiskProfile hubProfile = client.lookupPlayerRisk(identity).orElse(null);
+            RiskProfile hubProfile = client.lookupPlayerRisk(identity).filter(profile -> validProfile(identity, profile)).orElse(null);
             if (hubProfile != null) {
                 if (externalProfile == null
                         || hubProfile.wantedLevel().level() > externalProfile.wantedLevel().level()
@@ -1163,8 +1207,8 @@ public final class SentinelPluginRuntime {
                         ? "HYBRID(LOCAL+OFFICIAL_INTEL)"
                         : merged.sourceTag());
         RiskProfile effective = merged.profile();
-        boolean quarantined = localStore.activeQuarantine(identity.uuid()).isPresent();
-        EnforcementAction action = config.actionFor(effective.wantedLevel());
+        boolean quarantined = localStore.activeFor(identity).isPresent();
+        EnforcementAction action = supportedAction(effective, config.actionFor(effective.wantedLevel()));
         List<PunishmentSyncEvent> foreignPunishments = localStore.findActiveForeignPunishments(
                 identity.canonicalKey(), serverKeyId()
         );
@@ -1188,7 +1232,8 @@ public final class SentinelPluginRuntime {
             return "";
         }
         FederationReport latest = recent.get(0).report();
-        if (latest == null || latest.target() == null) {
+        if (latest == null || latest.target() == null || latest.evidenceTier() == null
+                || latest.evidenceTier() == EvidenceTier.E0_ASSERTION) {
             return "";
         }
         if (latest.status() == ReportStatus.REJECTED || latest.status() == ReportStatus.OVERTURNED) {
@@ -1250,9 +1295,6 @@ public final class SentinelPluginRuntime {
                     now,
                     safeReason
             ));
-        } else if (action == EnforcementAction.SOFT_QUARANTINE) {
-            long dur = expiresAtEpochSec != null && expiresAtEpochSec > now ? (expiresAtEpochSec - now) : 0L;
-            localStore.setQuarantine(target, safeReason, "STAFF", false, dur);
         }
 
         FederationClient client = this.federationClient;
@@ -1266,8 +1308,9 @@ public final class SentinelPluginRuntime {
         Optional<PunishmentSyncEvent> localRevoked = localStore.markPunishmentRevoked(eventId, reason);
         boolean hubSent = false;
         FederationClient client = this.federationClient;
-        if (client != null && config.federation().effectiveConsentTier().allowsEvidenceUpload()) {
-            hubSent = client.revokePunishment(eventId, reason);
+        if (localRevoked.isPresent() && localRevoked.get().target().isFederatable() && client != null
+                && config.federation().effectiveConsentTier().allowsEvidenceUpload()) {
+            hubSent = client.revokePunishment(eventId, localRevoked.get().revokedReason());
         }
         return localRevoked.isPresent() || hubSent;
     }
@@ -1293,7 +1336,13 @@ public final class SentinelPluginRuntime {
         RiskProfile preRisk = pollFreshEntry(recentPreLoginRisk, uuid, nowMs);
 
         final IpRiskVerdict finalIp = ipVerdict;
-        final RiskProfile finalRisk = preRisk;
+        final RiskProfile finalRisk = preRisk != null && preRisk.identity() != null
+                && id.canonicalKey().equals(preRisk.identity().canonicalKey()) ? preRisk : null;
+        // Apply before any async telemetry. A delayed join task must never undo a staff release.
+        if (finalRisk != null) {
+            boolean soft = supportedAction(finalRisk, config.actionFor(finalRisk.wantedLevel())) == EnforcementAction.SOFT_QUARANTINE;
+            localStore.reconcilePolicy(id, soft ? finalRisk.wantedLevel().name() : null, now);
+        }
 
         // One-time transparent first-run notice to the first joining owner/admin when official intel is active
         if (config.effectiveOfficialIntelEnabled()
@@ -1339,7 +1388,7 @@ public final class SentinelPluginRuntime {
                             !clientBrand.isEmpty() && clientBrand.equalsIgnoreCase(banned.clientBrand()),
                             protocol > 0 && protocol == banned.protocolVersion(),
                             !locale.isEmpty() && locale.equalsIgnoreCase(banned.locale()),
-                            0.35, firstSeen, false, false, banned.wantedLevel()
+                            0.0, firstSeen, false, false, banned.wantedLevel()
                     );
                     EvasionVerdict ev = evasionCorrelator.evaluate(cand);
                     if (ev.disposition() == EvasionDisposition.SILENT_STAFF_ALERT
@@ -1351,11 +1400,10 @@ public final class SentinelPluginRuntime {
                                 Messages.unparsed("newp", id.username()),
                                 Messages.unparsed("oldp", banned.identity().username()),
                                 Messages.unparsed("score", String.format(Locale.ROOT, "%.1f", ev.score())),
-                                Messages.unparsed("disp", ev.disposition().name())
+                                Messages.unparsed("disp", ev.disposition() == EvasionDisposition.SOFT_QUARANTINE_AND_REVIEW
+                                        ? EvasionDisposition.HUMAN_REVIEW_QUEUE.name() : ev.disposition().name())
                         ));
-                        if (ev.disposition() == EvasionDisposition.SOFT_QUARANTINE_AND_REVIEW) {
-                            localStore.setQuarantine(id, "Ban evasion review (" + banned.identity().username() + ")", "EVASION_CORRELATOR", false, 1800L);
-                        }
+                        // IP, subnet, locale and client defaults cannot prove account ownership.
                         break;
                     }
                 }
@@ -1393,7 +1441,7 @@ public final class SentinelPluginRuntime {
 
             // 5. Risk policy enforcement for L1/L2/L3 upon join
             if (finalRisk != null && finalRisk.wantedLevel().level() >= 1) {
-                EnforcementAction act = config.actionFor(finalRisk.wantedLevel());
+                EnforcementAction act = supportedAction(finalRisk, config.actionFor(finalRisk.wantedLevel()));
                 if (act == EnforcementAction.STAFF_ALERT || act == EnforcementAction.ELEVATED_MONITOR || act == EnforcementAction.SOFT_QUARANTINE) {
                     scheduler.broadcastStaffComponent(messages.warn(
                             "联防风险提示: <white><player></white> 当前等级 <gold><wl></gold> (Risk=<risk>), 执行策略: <yellow><act></yellow>",
@@ -1404,9 +1452,7 @@ public final class SentinelPluginRuntime {
                             Messages.unparsed("act", messages.isChinese() ? act.labelZh() : act.labelEn())
                     ));
                 }
-                if (act == EnforcementAction.SOFT_QUARANTINE) {
-                    localStore.setQuarantine(id, "Policy " + finalRisk.wantedLevel().name(), "POLICY", false, 0L);
-                }
+
             }
 
             // 6. Transparent advisory for foreign servers' synced punishments (NEVER auto-kicked!)
@@ -1493,7 +1539,7 @@ public final class SentinelPluginRuntime {
     // ---- Anomaly Callbacks ----
 
     private void handleBrakeQuarantine(PlayerIdentity actor, boolean privileged, String reason, long durationSec) {
-        localStore.setQuarantine(actor, reason, "EMERGENCY_BRAKE", privileged, durationSec);
+        localStore.applyEmergencyBrake(actor, privileged, reason, durationSec);
     }
 
     private void handleAnomalyOutcome(AnomalyShieldService.AnomalyOutcome outcome) {

@@ -304,7 +304,7 @@ public record SentinelConfig(
         EmergencyBrakeSettings brake = new EmergencyBrakeSettings(
                 cfg.getBoolean("emergency-brake.enabled", false),
                 cfg.getBoolean("emergency-brake.cancel-tnt-and-spawns", true),
-                cfg.getBoolean("emergency-brake.auto-quarantine-actor", true),
+                cfg.getBoolean("emergency-brake.allow-account-quarantine", false),
                 cfg.getBoolean("emergency-brake.quarantine-privileged-actors", true)
         );
 

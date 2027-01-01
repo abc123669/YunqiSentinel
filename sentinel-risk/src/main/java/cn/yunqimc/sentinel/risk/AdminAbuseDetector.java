@@ -24,33 +24,16 @@ public final class AdminAbuseDetector {
         Objects.requireNonNull(snapshot, "snapshot");
 
         double window = snapshot.windowSeconds();
-        double mspt = snapshot.serverMspt();
-        double lagBonus = msptLagBonus(mspt);
-
-        double tntScore = scoreTnt(snapshot.tntPlacedOrPrimed(), window, lagBonus);
-        double entityScore = scoreEntities(snapshot.npcOrEntitySpawns(), window, mspt, lagBonus);
-        double cmdScore = scoreDangerousCommands(snapshot.dangerousCommandsExecuted(), window, snapshot.isPrivileged());
-        double griefScore = scoreBlockDestruction(snapshot.blocksDestroyed(), window, lagBonus);
-        double lootScore = scoreContainerLooting(snapshot.containersEmptied(), window);
-
-        double maxSignal = Math.max(tntScore,
+        // A busy server, staff status and unrelated weak signals are not evidence of intent.
+        double tntScore = scoreBurst(snapshot.tntPlacedOrPrimed(), window, 20, 2.0);
+        double entityScore = scoreBurst(snapshot.npcOrEntitySpawns(), window, 30, 3.0);
+        double cmdScore = snapshot.isPrivileged()
+                ? scoreBurst(snapshot.dangerousCommandsExecuted(), window, 3, 0.3) : 0.0;
+        // Volume alone cannot establish ownership, permission or theft. Review only.
+        double griefScore = snapshot.blocksDestroyed() >= 300 && snapshot.blocksDestroyed() / window >= 25 ? 55 : 0;
+        double lootScore = snapshot.containersEmptied() >= 12 && snapshot.containersEmptied() / window >= 0.6 ? 55 : 0;
+        double abuseScore = Math.max(tntScore,
                 Math.max(entityScore, Math.max(cmdScore, Math.max(griefScore, lootScore))));
-
-        int activeVectors = 0;
-        if (tntScore >= 30.0) activeVectors++;
-        if (entityScore >= 30.0) activeVectors++;
-        if (cmdScore >= 30.0) activeVectors++;
-        if (griefScore >= 30.0) activeVectors++;
-        if (lootScore >= 30.0) activeVectors++;
-
-        double composite = maxSignal;
-        if (activeVectors >= 2) {
-            composite += (activeVectors - 1) * 10.0;
-        }
-        if (snapshot.isPrivileged() && maxSignal >= ANOMALY_SCORE_THRESHOLD) {
-            composite += 10.0;
-        }
-        double abuseScore = round2(clamp(composite, 0.0, 100.0));
 
         boolean anomalous = abuseScore >= ANOMALY_SCORE_THRESHOLD;
         boolean looksLikeNormalModeration = !anomalous
@@ -64,9 +47,7 @@ public final class AdminAbuseDetector {
         IncidentCategory category = selectCategory(
                 anomalous, snapshot.isPrivileged(), tntScore, entityScore, cmdScore, griefScore, lootScore);
         Severity severity = selectSeverity(anomalous, abuseScore);
-        boolean recommendBrake = anomalous
-                && (abuseScore >= EMERGENCY_BRAKE_SCORE_THRESHOLD
-                || (abuseScore >= EMERGENCY_BRAKE_LAG_SCORE_THRESHOLD && mspt >= EMERGENCY_BRAKE_MSPT_THRESHOLD));
+        boolean recommendBrake = abuseScore >= EMERGENCY_BRAKE_SCORE_THRESHOLD;
 
         String explanation = buildExplanation(
                 snapshot, anomalous, looksLikeNormalModeration, category, severity, abuseScore,
@@ -83,66 +64,9 @@ public final class AdminAbuseDetector {
         );
     }
 
-    private static double scoreTnt(int tnt, double windowSec, double lagBonus) {
-        double rate = tnt / windowSec;
-        if (tnt < 5 && rate < 0.5) {
-            return 0.0;
-        }
-        return clamp(25.0 + 2.5 * tnt + 15.0 * rate + lagBonus, 0.0, 100.0);
-    }
-
-    private static double scoreEntities(int spawns, double windowSec, double mspt, double lagBonus) {
-        double rate = spawns / windowSec;
-        if (spawns <= 5 && rate < 0.8 && mspt < 50.0) {
-            return 0.0;
-        }
-        if (spawns < 15 && rate < 1.5 && !(spawns >= 8 && mspt >= 50.0)) {
-            return 0.0;
-        }
-        return clamp(20.0 + 1.5 * spawns + 12.0 * rate + lagBonus * 1.25, 0.0, 100.0);
-    }
-
-    private static double scoreDangerousCommands(int cmds, double windowSec, boolean privileged) {
-        if (cmds <= 0) {
-            return 0.0;
-        }
-        double rate = cmds / windowSec;
-        if (cmds == 1) {
-            return privileged ? 35.0 : 30.0;
-        }
-        return clamp(45.0 + 15.0 * cmds + 20.0 * rate + (privileged ? 10.0 : 0.0), 0.0, 100.0);
-    }
-
-    private static double scoreBlockDestruction(int blocks, double windowSec, double lagBonus) {
-        double rate = blocks / windowSec;
-        if (blocks <= 50 && rate < 3.0) {
-            return 0.0;
-        }
-        if (blocks < 150 && rate < 10.0) {
-            return 0.0;
-        }
-        return clamp(25.0 + 0.15 * blocks + 3.0 * rate + lagBonus, 0.0, 100.0);
-    }
-
-    private static double scoreContainerLooting(int containers, double windowSec) {
-        double rate = containers / windowSec;
-        if (containers <= 2) {
-            return 0.0;
-        }
-        if (containers < 6 && rate < 0.4) {
-            return 0.0;
-        }
-        return clamp(30.0 + 6.0 * containers + 20.0 * rate, 0.0, 100.0);
-    }
-
-    private static double msptLagBonus(double mspt) {
-        if (mspt <= 40.0) {
-            return 0.0;
-        }
-        if (mspt < 50.0) {
-            return (mspt - 40.0) * 0.5;
-        }
-        return clamp(5.0 + (mspt - 50.0) * 0.5, 5.0, 25.0);
+    private static double scoreBurst(int count, double seconds, int minimum, double minimumRate) {
+        if (count < minimum || count / seconds < minimumRate) return 0.0;
+        return Math.min(100.0, 85.0 + count - minimum);
     }
 
     private static IncidentCategory selectCategory(
@@ -235,13 +159,5 @@ public final class AdminAbuseDetector {
                 s.isPrivileged() ? "Privileged actor" : "Player",
                 category.name(), severity.name(), abuseScore, s.isPrivileged(),
                 s.serverMspt(), s.windowSeconds(), recommendBrake, String.join(", ", triggers));
-    }
-
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
-    }
-
-    private static double round2(double value) {
-        return Math.round(value * 100.0) / 100.0;
     }
 }

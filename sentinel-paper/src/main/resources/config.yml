@@ -149,14 +149,14 @@ anomaly-monitor:
 # Emergency Brake / 紧急熔断制止（实验性功能）
 # EXPERIMENTAL — DISABLED BY DEFAULT!
 # 实验性功能 —— 默认严格关闭！
-# When enabled, automatically cancels ongoing TNT/NPC/entity storms and soft-quarantines
-# the offending actor (including OP/Admins if quarantine-privileged-actors is true).
-# 仅在服主明确启用后生效，可自动拦截正在进行的炸服/刷实体攻击并临时软隔离行为人。
+# Action-specific cancellation by default. Account quarantine requires separate opt-in.
+# 开启后默认只拦截相关动作。旧版自动隔离键不再生效，扩大限制需单独授权。
 # ------------------------------------------------------------------------------
 emergency-brake:
   enabled: false
   cancel-tnt-and-spawns: true
-  auto-quarantine-actor: true
+  # The legacy auto-quarantine-actor default is not consent to broaden a brake.
+  allow-account-quarantine: false
   quarantine-privileged-actors: true
 
 # ------------------------------------------------------------------------------

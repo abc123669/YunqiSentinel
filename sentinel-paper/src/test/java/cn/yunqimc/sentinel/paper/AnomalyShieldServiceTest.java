@@ -42,6 +42,7 @@ final class AnomalyShieldServiceTest {
         assertNotNull(in);
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
         yaml.set("emergency-brake.enabled", brakeEnabled);
+        yaml.set("emergency-brake.allow-account-quarantine", true);
         return SentinelConfig.load(yaml);
     }
 

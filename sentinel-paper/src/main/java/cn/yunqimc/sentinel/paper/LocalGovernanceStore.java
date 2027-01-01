@@ -113,7 +113,16 @@ public final class LocalGovernanceStore implements AutoCloseable {
             String reason
     ) {}
 
+    public record Recovery(long at, String canonicalKey, String source, String cause) {}
+    private static final long POLICY_SECONDS = 300L;
+    private String localServer;
+
     private static final class PersistedState {
+        Map<String, Map<String, QuarantineRecord>> holds = new LinkedHashMap<>();
+        Map<String, String> policyEpisodes = new LinkedHashMap<>();
+        List<Recovery> recoveryAudit = new ArrayList<>();
+        Map<String, PunishmentSyncEvent> advisories = new LinkedHashMap<>();
+        Map<String, Long> withdrawn = new LinkedHashMap<>();
         String prevServerBundleSha256 = CryptoUtils.EMPTY_SHA256_HEX;
         long lastPunishmentSyncEpochSec = 0L;
         boolean officialIntelConsoleNoticeShown = false;
@@ -175,7 +184,7 @@ public final class LocalGovernanceStore implements AutoCloseable {
 
     public void setLastPunishmentSyncEpochSec(long epochSec) {
         synchronized (lock) {
-            if (epochSec > state.lastPunishmentSyncEpochSec) {
+            if (epochSec > state.lastPunishmentSyncEpochSec || state.lastPunishmentSyncEpochSec > Instant.now().getEpochSecond()) {
                 state.lastPunishmentSyncEpochSec = epochSec;
                 saveLocked();
             }
@@ -281,7 +290,7 @@ public final class LocalGovernanceStore implements AutoCloseable {
                                 clusterId,
                                 old.category() != null ? old.category() : IncidentCategory.OTHER,
                                 old.severity() != null ? old.severity() : Severity.MODERATE,
-                                old.evidenceTier() != null ? old.evidenceTier() : EvidenceTier.E1_TELEMETRY,
+                                old.evidenceTier() != null ? old.evidenceTier() : EvidenceTier.E0_ASSERTION,
                                 0.70,
                                 old.createdAtEpochSec(),
                                 true,
@@ -291,6 +300,7 @@ public final class LocalGovernanceStore implements AutoCloseable {
                         ));
                     } else if ((newStatus == ReportStatus.OVERTURNED || newStatus == ReportStatus.REJECTED) && old.target() != null) {
                         markLocalIncidentOverturnedLocked(old.target().canonicalKey(), old.reportId());
+                        releaseLocked(old.target().canonicalKey(), "policy", "report-" + newStatus + ":" + old.reportId(), now);
                     }
                     saveLocked();
                     return Optional.of(updatedEntry);
@@ -409,88 +419,264 @@ public final class LocalGovernanceStore implements AutoCloseable {
 
     // ---- Soft Quarantine ----
 
-    public void setQuarantine(
-            PlayerIdentity identity,
-            String reason,
-            String issuedBy,
-            boolean privilegedActor,
-            long durationSeconds
-    ) {
+    // Each issuer owns its own lease. The original UUID map remains readable for upgrades.
+    public void bindLocalServer(String server) {
+        synchronized (lock) {
+            localServer = server;
+            long now = Instant.now().getEpochSecond();
+            for (var ev : List.copyOf(state.punishments.values())) {
+                if (!server.equals(ev.serverKeyId())) {
+                    state.punishments.remove(ev.eventId());
+                    mergeLocked(ev, true);
+                    saveLocked();
+                }
+            }
+            for (var q : state.quarantines.values()) {
+                String source = "manual";
+                if ("POLICY".equals(q.issuedBy()) && q.reason().startsWith("Policy ")) {
+                    state.policyEpisodes.put(q.canonicalKey(), q.reason().substring(7));
+                    auditLocked(q.canonicalKey(), "policy", "legacy-unbounded-release", now);
+                    continue;
+                }
+                if ("EVASION_CORRELATOR".equals(q.issuedBy()) && q.reason().startsWith("Ban evasion review (")) {
+                    auditLocked(q.canonicalKey(), "ip", "legacy-advisory-only", now);
+                    continue;
+                }
+                if ("EMERGENCY_BRAKE".equals(q.issuedBy()) && q.reason().startsWith("Emergency Brake:")) source = "brake";
+                if ("STAFF".equals(q.issuedBy()) && !q.reason().startsWith("Manual quarantine by ")) {
+                    var matches = state.punishments.values().stream().filter(e -> e.action() == EnforcementAction.SOFT_QUARANTINE
+                            && e.target() != null && e.target().canonicalKey().equals(q.canonicalKey())
+                            && q.reason().equals(e.reason()) && Math.abs(e.issuedAtEpochSec() - q.issuedAtEpochSec()) <= 1).toList();
+                    if (matches.size() == 1) {
+                        var ev = matches.get(0);
+                        source = "event:" + ev.eventId();
+                        if (ev.revoked() || expired(ev, now)) {
+                            auditLocked(q.canonicalKey(), source, "legacy-inactive", now);
+                            continue;
+                        }
+                    }
+                }
+                putLocked(source, q);
+            }
+            if (!state.quarantines.isEmpty()) {
+                state.quarantines.clear();
+                saveLocked();
+            }
+            expireRestrictions(now);
+        }
+    }
+
+    private void auditLocked(String key, String source, String cause, long now) {
+        state.recoveryAudit.add(new Recovery(now, key, source, cause));
+        if (state.recoveryAudit.size() > 512) state.recoveryAudit.remove(0);
+        saveLocked();
+    }
+
+    public List<Recovery> recoveryAudit() {
+        synchronized (lock) { return List.copyOf(state.recoveryAudit); }
+    }
+
+    private void putLocked(String source, QuarantineRecord q) {
+        state.holds.computeIfAbsent(q.canonicalKey(), k -> new LinkedHashMap<>()).put(source, q);
+        saveLocked();
+    }
+
+    private boolean releaseLocked(String key, String source, String cause, long now) {
+        var holds = state.holds.get(key);
+        if (holds == null || holds.remove(source) == null) return false;
+        if (holds.isEmpty()) state.holds.remove(key);
+        auditLocked(key, source, cause, now);
+        return true;
+    }
+
+    // One bounded lease per risk episode; reconnecting or explicitly clearing cannot re-arm it.
+    void reconcilePolicy(PlayerIdentity id, String level, long now) {
+        synchronized (lock) {
+            String key = id.canonicalKey();
+            if (level == null) {
+                if (state.policyEpisodes.remove(key) != null) saveLocked();
+                releaseLocked(key, "policy", "risk-recovered", now);
+            } else if (state.policyEpisodes.putIfAbsent(key, level) == null) {
+                saveLocked();
+                if (activeLocked(key, now).isEmpty()) {
+                    putLocked("policy", new QuarantineRecord(key, id.uuid(), id.username(), "Policy " + level,
+                            "POLICY", false, now, now + POLICY_SECONDS));
+                }
+            }
+        }
+    }
+
+    public void setQuarantine(PlayerIdentity identity, String reason, String issuedBy,
+                              boolean privilegedActor, long durationSeconds) {
         synchronized (lock) {
             long now = Instant.now().getEpochSecond();
-            long expires = durationSeconds > 0 ? (now + durationSeconds) : 0L;
-            QuarantineRecord rec = new QuarantineRecord(
-                    identity.canonicalKey(), identity.uuid(), identity.username(),
-                    reason == null ? "" : reason,
-                    issuedBy == null ? "SYSTEM" : issuedBy,
-                    privilegedActor, now, expires
-            );
-            state.quarantines.put(identity.uuid().toLowerCase(Locale.ROOT), rec);
-            saveLocked();
+            String text = reason == null ? "" : reason;
+            // issuedBy here is a staff display name, never a trusted source selector.
+            long expires = durationSeconds > 0 ? Math.addExact(now, durationSeconds) : 0;
+            putLocked("manual", new QuarantineRecord(identity.canonicalKey(), identity.uuid(),
+                    identity.username(), text, issuedBy == null ? "SYSTEM" : issuedBy, privilegedActor, now, expires));
+        }
+    }
+
+    void applyEmergencyBrake(PlayerIdentity actor, boolean privileged, String reason, long durationSeconds) {
+        synchronized (lock) {
+            long now = Instant.now().getEpochSecond();
+            long until = Math.addExact(now, durationSeconds > 0 ? durationSeconds : 300L);
+            putLocked("brake", new QuarantineRecord(actor.canonicalKey(), actor.uuid(), actor.username(),
+                    reason, "EMERGENCY_BRAKE", privileged, now, until));
         }
     }
 
     public boolean clearQuarantine(String playerUuid) {
-        if (playerUuid == null || playerUuid.isBlank()) {
-            return false;
-        }
+        if (playerUuid == null || playerUuid.isBlank()) return false;
         synchronized (lock) {
-            boolean removed = state.quarantines.remove(playerUuid.toLowerCase(Locale.ROOT)) != null;
-            if (removed) {
-                saveLocked();
+            boolean removed = false;
+            for (var key : List.copyOf(state.holds.keySet())) {
+                var holds = state.holds.get(key);
+                for (var entry : List.copyOf(holds.entrySet())) {
+                    if (playerUuid.equalsIgnoreCase(entry.getValue().playerUuid())) {
+                        removed |= releaseLocked(key, entry.getKey(), "manual-clear", Instant.now().getEpochSecond());
+                    }
+                }
             }
             return removed;
         }
     }
 
-    public Optional<QuarantineRecord> activeQuarantine(String playerUuid) {
-        if (playerUuid == null || playerUuid.isBlank()) {
-            return Optional.empty();
-        }
-        long now = Instant.now().getEpochSecond();
+    public Optional<QuarantineRecord> activeQuarantine(String uuid) {
+        if (uuid == null || uuid.isBlank()) return Optional.empty();
         synchronized (lock) {
-            String key = playerUuid.toLowerCase(Locale.ROOT);
-            QuarantineRecord rec = state.quarantines.get(key);
-            if (rec == null) {
-                return Optional.empty();
+            for (String key : List.copyOf(state.holds.keySet())) {
+                var rec = activeLocked(key, Instant.now().getEpochSecond());
+                if (rec.isPresent() && uuid.equalsIgnoreCase(rec.get().playerUuid())) return rec;
             }
-            if (!rec.isActive(now)) {
-                state.quarantines.remove(key);
-                saveLocked();
-                return Optional.empty();
-            }
-            return Optional.of(rec);
+            return Optional.empty();
         }
     }
 
+    Optional<QuarantineRecord> activeFor(PlayerIdentity id) {
+        synchronized (lock) { return activeLocked(id.canonicalKey(), Instant.now().getEpochSecond()); }
+    }
+
+    private Optional<QuarantineRecord> activeLocked(String key, long now) {
+        var holds = state.holds.get(key);
+        if (holds == null) return Optional.empty();
+        QuarantineRecord best = null;
+        int rank = 0;
+        for (var entry : List.copyOf(holds.entrySet())) {
+            var rec = entry.getValue();
+            if (!rec.isActive(now)) {
+                releaseLocked(key, entry.getKey(), "expired", now);
+                continue;
+            }
+            int priority = rec.privilegedActor() ? 4 : switch (entry.getKey()) {
+                case "manual" -> 3;
+                case "policy" -> 1;
+                default -> 2;
+            };
+            if (priority > rank) {
+                best = rec;
+                rank = priority;
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
     public int activeQuarantineCount() {
-        long now = Instant.now().getEpochSecond();
         synchronized (lock) {
-            int count = 0;
-            for (QuarantineRecord r : state.quarantines.values()) {
-                if (r.isActive(now)) {
-                    count++;
+            expireRestrictions(Instant.now().getEpochSecond());
+            return state.holds.size();
+        }
+    }
+
+    void expireRestrictions(long now) {
+        synchronized (lock) {
+            for (var key : List.copyOf(state.holds.keySet())) activeLocked(key, now);
+            if (localServer != null && !state.bannedAccounts.isEmpty()) {
+                Set<String> active = new HashSet<>();
+                for (var e : state.punishments.values()) {
+                    if (!e.revoked() && !expired(e, now) && localServer.equals(e.serverKeyId()) && e.target() != null
+                            && (e.action() == EnforcementAction.DENY_JOIN || e.action() == EnforcementAction.TEMP_BAN)) {
+                        active.add(e.target().canonicalKey());
+                    }
+                }
+                for (var snap : List.copyOf(state.bannedAccounts.values())) {
+                    if (!active.contains(snap.identity().canonicalKey())) {
+                        state.bannedAccounts.remove(snap.identity().uuid());
+                        auditLocked(snap.identity().canonicalKey(), "ban-snapshot", "no-active-local-ban", now);
+                    }
                 }
             }
-            return count;
         }
     }
 
     // ---- Punishments ----
 
+    private static boolean expired(PunishmentSyncEvent e, long now) {
+        return e.expiresAtEpochSec() != null && e.expiresAtEpochSec() > 0 && e.expiresAtEpochSec() <= now;
+    }
+
     public void savePunishment(PunishmentSyncEvent event) {
-        synchronized (lock) {
-            state.punishments.put(event.eventId(), event);
-            if (state.punishments.size() > MAX_PUNISHMENTS) {
-                List<String> oldest = state.punishments.values().stream()
-                        .sorted(Comparator.comparingLong(PunishmentSyncEvent::issuedAtEpochSec))
-                        .limit(state.punishments.size() - MAX_PUNISHMENTS)
-                        .map(PunishmentSyncEvent::eventId)
-                        .toList();
-                oldest.forEach(state.punishments::remove);
+        synchronized (lock) { mergeLocked(event, false); }
+    }
+
+    void mergeSyncedPunishment(PunishmentSyncEvent event) {
+        synchronized (lock) { mergeLocked(event, true); }
+    }
+
+    private void mergeLocked(PunishmentSyncEvent event, boolean synced) {
+        if (event == null || event.eventId() == null || event.eventId().isBlank() || event.serverKeyId() == null
+                || event.serverKeyId().isBlank() || event.target() == null || event.target().uuid().isBlank()
+                || event.action() == null || event.issuedAtEpochSec() <= 0) return;
+        boolean foreign = localServer != null && !localServer.equals(event.serverKeyId());
+        String id = event.eventId();
+        String key = foreign ? event.serverKeyId().length() + ":" + event.serverKeyId() + id : id;
+        var events = foreign ? state.advisories : state.punishments;
+        var old = events.get(key);
+        // A Hub echo cannot create a local sanction. Only accept withdrawal of the exact immutable event.
+        if (synced && !foreign && (old == null || !event.revoked())) return;
+        if (old != null && (old.revoked() || !event.revoked() || !old.equals(revokedCopy(event, false, old.revokedReason())))) return;
+        long now = Instant.now().getEpochSecond();
+        String target = event.target().canonicalKey();
+        if (foreign) {
+            if (state.withdrawn.containsKey(key)) return;
+            if (event.revoked()) {
+                events.remove(key);
+                auditLocked(target, key, "foreign-withdrawal", now);
+                state.withdrawn.put(key, event.issuedAtEpochSec());
+                if (state.withdrawn.size() > MAX_PUNISHMENTS) state.withdrawn.remove(state.withdrawn.keySet().iterator().next());
+            } else {
+                if (expired(event, now)) return;
+                events.put(key, event);
+                if (events.size() > MAX_PUNISHMENTS) events.remove(events.keySet().iterator().next());
             }
-            saveLocked();
+        } else {
+            events.put(key, event);
+            // Only inactive history is evictable. A Hub echo cannot recreate an evicted local event.
+            if (events.size() > MAX_PUNISHMENTS) {
+                var iter = events.values().iterator();
+                while (events.size() > MAX_PUNISHMENTS && iter.hasNext()) {
+                    var candidate = iter.next();
+                    if (candidate.revoked() || expired(candidate, now)) iter.remove();
+                }
+            }
+            if (event.revoked()) {
+                releaseLocked(target, "event:" + id, "revoked", now);
+                auditLocked(target, id, "revoked", now);
+                expireRestrictions(now);
+            } else if (event.action() == EnforcementAction.SOFT_QUARANTINE && localServer != null && !expired(event, now)) {
+                putLocked("event:" + id, new QuarantineRecord(target, event.target().uuid(), event.target().username(),
+                        event.reason(), "STAFF", false, event.issuedAtEpochSec(),
+                        event.expiresAtEpochSec() == null ? 0L : event.expiresAtEpochSec()));
+            }
         }
+        saveLocked();
+    }
+
+    private static PunishmentSyncEvent revokedCopy(PunishmentSyncEvent old, boolean revoked, String reason) {
+        return new PunishmentSyncEvent(old.eventId(), old.serverKeyId(), old.operatorClusterId(), old.target(),
+                old.action(), old.reason(), old.bundleSha256(), old.issuedAtEpochSec(), old.expiresAtEpochSec(),
+                revoked, reason, old.signature());
     }
 
     /**
@@ -546,7 +732,8 @@ public final class LocalGovernanceStore implements AutoCloseable {
         long now = Instant.now().getEpochSecond();
         synchronized (lock) {
             List<PunishmentSyncEvent> out = new ArrayList<>();
-            for (PunishmentSyncEvent ev : state.punishments.values()) {
+            var candidates = localServer == null ? state.punishments : state.advisories;
+            for (PunishmentSyncEvent ev : candidates.values()) {
                 if (ev.revoked() || ev.target() == null) {
                     continue;
                 }
@@ -572,17 +759,10 @@ public final class LocalGovernanceStore implements AutoCloseable {
             if (old == null) {
                 return Optional.empty();
             }
-            PunishmentSyncEvent revoked = new PunishmentSyncEvent(
-                    old.eventId(), old.serverKeyId(), old.operatorClusterId(),
-                    old.target(), old.action(), old.reason(), old.bundleSha256(),
-                    old.issuedAtEpochSec(), old.expiresAtEpochSec(),
-                    true, reason == null ? "" : reason, old.signature()
-            );
-            state.punishments.put(eventId, revoked);
-            if (old.target() != null) {
-                state.bannedAccounts.remove(old.target().uuid().toLowerCase(Locale.ROOT));
-            }
-            saveLocked();
+            if (localServer != null && !localServer.equals(old.serverKeyId())) return Optional.empty();
+            if (old.revoked()) return Optional.of(old); // permit retrying a failed Hub delivery
+            PunishmentSyncEvent revoked = revokedCopy(old, true, reason == null ? "" : reason);
+            mergeLocked(revoked, false);
             return Optional.of(revoked);
         }
     }
@@ -639,6 +819,7 @@ public final class LocalGovernanceStore implements AutoCloseable {
 
     public void recordBannedAccount(BannedAccountSnapshot snap) {
         synchronized (lock) {
+            if (localServer != null && findActiveDenyPunishment(snap.identity(), localServer).isEmpty()) return;
             state.bannedAccounts.put(snap.identity().uuid().toLowerCase(Locale.ROOT), snap);
             saveLocked();
         }
@@ -647,6 +828,7 @@ public final class LocalGovernanceStore implements AutoCloseable {
     public List<BannedAccountSnapshot> recentBannedAccounts() {
         long cutoff = Instant.now().getEpochSecond() - 30L * 86_400L;
         synchronized (lock) {
+            expireRestrictions(Instant.now().getEpochSecond());
             List<BannedAccountSnapshot> out = new ArrayList<>();
             for (BannedAccountSnapshot snap : state.bannedAccounts.values()) {
                 if (snap.bannedAtEpochSec() >= cutoff) {
@@ -749,6 +931,11 @@ public final class LocalGovernanceStore implements AutoCloseable {
             if (loaded.appeals == null) loaded.appeals = new ArrayList<>();
             if (loaded.localIncidents == null) loaded.localIncidents = new LinkedHashMap<>();
             if (loaded.playtime == null) loaded.playtime = new LinkedHashMap<>();
+            if (loaded.holds == null) loaded.holds = new LinkedHashMap<>();
+            if (loaded.policyEpisodes == null) loaded.policyEpisodes = new LinkedHashMap<>();
+            if (loaded.recoveryAudit == null) loaded.recoveryAudit = new ArrayList<>();
+            if (loaded.advisories == null) loaded.advisories = new LinkedHashMap<>();
+            if (loaded.withdrawn == null) loaded.withdrawn = new LinkedHashMap<>();
             if (loaded.quarantines == null) loaded.quarantines = new LinkedHashMap<>();
             if (loaded.punishments == null) loaded.punishments = new LinkedHashMap<>();
             if (loaded.ipObservations == null) loaded.ipObservations = new ArrayList<>();

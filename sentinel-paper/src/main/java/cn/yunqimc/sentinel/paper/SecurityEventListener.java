@@ -238,11 +238,6 @@ public final class SecurityEventListener implements Listener {
             notifyQuarantined(player);
             return;
         }
-        PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
-        if (runtime.anomalyShield().isBrakeActiveFor(id.canonicalKey())) {
-            event.setCancelled(true);
-            notifyQuarantined(player);
-        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -275,26 +270,8 @@ public final class SecurityEventListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlaceEnforce(BlockPlaceEvent event) {
         Player player = event.getPlayer();
-        Block block = event.getBlockPlaced();
-        Material type = block.getType();
-        PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
-
+        // Placement is recorded at MONITOR. It is not a second ignition.
         if (runtime.isQuarantined(player)) {
-            event.setCancelled(true);
-            notifyQuarantined(player);
-            return;
-        }
-
-        if (type == Material.TNT) {
-            boolean privileged = runtime.isPrivileged(player);
-            AnomalyShieldService.AnomalyOutcome out = runtime.anomalyShield().recordTntActivity(
-                    id, privileged, block.getWorld().getName(), block.getX(), block.getY(), block.getZ(), 1
-            );
-            if (out.brakeTriggered() && runtime.config().emergencyBrake().cancelTntAndSpawns()) {
-                event.setCancelled(true);
-                notifyQuarantined(player);
-            }
-        } else if (runtime.anomalyShield().isBrakeActiveFor(id.canonicalKey())) {
             event.setCancelled(true);
             notifyQuarantined(player);
         }
@@ -310,11 +287,6 @@ public final class SecurityEventListener implements Listener {
             event.setCancelled(true);
             notifyQuarantined(player);
             return;
-        }
-        PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
-        if (runtime.anomalyShield().isBrakeActiveFor(id.canonicalKey())) {
-            event.setCancelled(true);
-            notifyQuarantined(player);
         }
     }
 
@@ -414,11 +386,6 @@ public final class SecurityEventListener implements Listener {
             notifyQuarantined(player);
             return;
         }
-        PlayerIdentity id = runtime.resolveIdentity(player.getUniqueId(), player.getName());
-        if (runtime.anomalyShield().isBrakeActiveFor(id.canonicalKey())) {
-            event.setCancelled(true);
-            notifyQuarantined(player);
-        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -454,6 +421,10 @@ public final class SecurityEventListener implements Listener {
     // TNT Prime & Explosions (ExplosionResult-safe, ignores Wind Charges!)
     // -------------------------------------------------------------------------
 
+    static boolean directPrime(TNTPrimeEvent.PrimeCause cause) {
+        return cause == TNTPrimeEvent.PrimeCause.PLAYER || cause == TNTPrimeEvent.PrimeCause.PROJECTILE;
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTntPrime(TNTPrimeEvent event) {
         Block block = event.getBlock();
@@ -462,7 +433,7 @@ public final class SecurityEventListener implements Listener {
 
         // Attribute direct player priming AND Flame Arrow / Fireball projectile shooters!
         Player primerPlayer = resolvePlayerOrShooter(null, primer);
-        if (primerPlayer != null) {
+        if (primerPlayer != null && directPrime(event.getCause())) {
             if (runtime.isQuarantined(primerPlayer)) {
                 event.setCancelled(true);
                 notifyQuarantined(primerPlayer);
@@ -626,13 +597,15 @@ public final class SecurityEventListener implements Listener {
         String world = loc.getWorld() != null ? loc.getWorld().getName() : "world";
 
         if (isWatchedNpcOrLagEntity(entity, type)) {
-            AnomalyShieldService.AnomalyOutcome out = type == EntityType.TNT_MINECART
-                    ? runtime.anomalyShield().recordTntActivity(id, privileged, world, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), 1)
-                    : runtime.anomalyShield().recordNpcOrEntitySpawn(id, privileged, world, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), 1);
-            if (out.brakeTriggered() && runtime.config().emergencyBrake().cancelTntAndSpawns()) {
-                event.setCancelled(true);
-                notifyQuarantined(player);
-                return;
+            // Minecart placement does not prove ignition either.
+            if (type != EntityType.TNT_MINECART) {
+                var out = runtime.anomalyShield().recordNpcOrEntitySpawn(
+                        id, privileged, world, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), 1);
+                if (out.brakeTriggered() && runtime.config().emergencyBrake().cancelTntAndSpawns()) {
+                    event.setCancelled(true);
+                    notifyQuarantined(player);
+                    return;
+                }
             }
             ForensicEngine engine = runtime.forensicEngine();
             if (engine != null) {
@@ -665,7 +638,7 @@ public final class SecurityEventListener implements Listener {
         if (!npcLike && !(suspiciousReason && isWatchedNpcOrLagEntity(entity, type))) {
             return;
         }
-        handleWatchedEntitySpawn(entity, type, reason.name(), () -> event.setCancelled(true));
+        handleWatchedEntitySpawn(entity, type, reason.name());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -701,11 +674,11 @@ public final class SecurityEventListener implements Listener {
         }
 
         if (isWatchedNpcOrLagEntity(entity, type)) {
-            handleWatchedEntitySpawn(entity, type, "ENTITY_SPAWN", () -> event.setCancelled(true));
+            handleWatchedEntitySpawn(entity, type, "ENTITY_SPAWN");
         }
     }
 
-    private void handleWatchedEntitySpawn(Entity entity, EntityType type, String detail, Runnable cancelAction) {
+    private void handleWatchedEntitySpawn(Entity entity, EntityType type, String detail) {
         Location loc = entity.getLocation();
         if (loc.getWorld() == null) {
             return;
@@ -713,16 +686,7 @@ public final class SecurityEventListener implements Listener {
         String world = loc.getWorld().getName();
         RecentCommandActor cmdActor = findRecentSpawnCommandActor(world, loc);
 
-        if (cmdActor != null) {
-            AnomalyShieldService.AnomalyOutcome out = runtime.anomalyShield().recordNpcOrEntitySpawn(
-                    cmdActor.identity(), cmdActor.privileged(), world, loc.getBlockX(), loc.getBlockY(), loc.getBlockZ(), 1
-            );
-            if (out.brakeTriggered() && runtime.config().emergencyBrake().cancelTntAndSpawns()) {
-                cancelAction.run();
-                return;
-            }
-        }
-
+        // Nearby commands are forensic hints, not ownership. EntityPlace already scores direct actors.
         ForensicEngine engine = runtime.forensicEngine();
         if (engine != null) {
             String actorKey = cmdActor != null ? cmdActor.identity().canonicalKey() : "system:spawn";
@@ -990,10 +954,10 @@ public final class SecurityEventListener implements Listener {
                 notifyQuarantined(player);
                 return;
             }
-            AnomalyShieldService.AnomalyOutcome out = runtime.anomalyShield().recordDangerousCommand(
-                    id, privileged, world, x, y, z
-            );
-            if (out.brakeTriggered()) {
+            // Preprocess includes failed commands and read-only admin queries. Keep the audit below.
+            if (privileged && destructiveCommand(parsed, x, y, z)
+                    && player.hasPermission("minecraft.command." + parsed.normalizedRoot())
+                    && runtime.anomalyShield().recordDangerousCommand(id, true, world, x, y, z).brakeTriggered()) {
                 event.setCancelled(true);
                 notifyQuarantined(player);
                 return;
@@ -1111,6 +1075,21 @@ public final class SecurityEventListener implements Listener {
         return ownerId > 0 ? engine.dictionary().actor(ownerId) : null;
     }
 
+    static boolean destructiveCommand(CommandSanitizer.ParsedCommand parsed, int x, int y, int z) {
+        String line = parsed.normalizedCommandLine();
+        String[] parts = line.split("\\s+");
+        if (parts.length < 2) return false;
+        return switch (parsed.normalizedRoot()) {
+            case "kill" -> parts.length == 2 && (parts[1].equals("@a") || parts[1].equals("@e"));
+            case "summon" -> Set.of("tnt", "minecraft:tnt", "tnt_minecart", "minecraft:tnt_minecart",
+                    "wither", "minecraft:wither", "end_crystal", "minecraft:end_crystal").contains(parts[1]);
+            case "fill" -> parseVanillaBulkEditCommand(line, x, y, z)
+                    .filter(b -> b.volume() >= 64 && Set.of("tnt", "minecraft:tnt", "lava", "minecraft:lava")
+                            .contains(b.subject())).isPresent();
+            default -> false;
+        };
+    }
+
     record BulkEditBounds(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, int volume, String subject) {}
 
     /**
@@ -1221,6 +1200,12 @@ public final class SecurityEventListener implements Listener {
             return;
         }
         lastQuarantineNoticeMillis.put(player.getUniqueId(), now);
+        if (!runtime.isQuarantined(player)) {
+            player.sendMessage(runtime.messages().warn(
+                    "本次高频操作已拦截，未对账号实施软隔离。请稍后重试。",
+                    "This action was rate-limited. No account quarantine was applied. Please retry later."));
+            return;
+        }
         player.sendMessage(runtime.messages().warn(
                 "你当前处于安全软隔离状态（只读观察），破坏/放置/点火/容器/危险命令已被临时拦截。",
                 "You are currently in Soft Quarantine (read-only); destructive actions, fire ignition, and containers are temporarily blocked."

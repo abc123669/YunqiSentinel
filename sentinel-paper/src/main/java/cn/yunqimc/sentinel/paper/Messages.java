@@ -207,7 +207,7 @@ public final class Messages {
                         "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel 安全举报指南</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
                                 + "<gray>不需要提前截图！系统会自动附加本地 15–30 天 Ed25519 签名取证包：</gray>\n"
                                 + "  <click:run_command:'/report'><aqua><underlined>/report</underlined></aqua></click> <gray>— 打开图形化举报中心（推荐）</gray>\n"
-                                + "  <click:run_command:'/report here'><gold><underlined>/report here [半径] [天数]</underlined></gold></click> <gray>— 追查当前位置附近 15–30 天破坏/偷窃嫌疑人</gray>\n"
+                                + "  <click:run_command:'/report here'><gold><underlined>/report here [半径] [天数]</underlined></gold></click> <gray>— 查看当前位置附近 15–30 天的相关记录</gray>\n"
                                 + "  <click:suggest_command:'/report <玩家名> <详细原因>'><yellow>/report <玩家名> <原因...></yellow></click> <gray>— 直接举报指定玩家或管理员</gray>\n"
                                 + "  <click:suggest_command:'/report appeal <案件号> <凭证> <申诉说明>'><green>/report appeal <案件号> <凭证> <说明></green></click> <gray>— 凭申诉凭证自助申诉</gray>\n"
                                 + "<gold>公平保障：</gold><gray>举报 OP / 管理员 / 服主时会自动升级独立治理员复核，无法被本服单方压制。</gray>\n"
@@ -236,6 +236,7 @@ public final class Messages {
                                 + "<click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [半径] [天数] [玩家]</yellow></click> <gray>— 空间取证检索</gray>\n"
                                 + "  <click:suggest_command:'/ys risk '><yellow>/ys risk <玩家|UUID></yellow></click> <gray>— 查信誉/风险</gray>  <dark_gray>|</dark_gray>  "
                                 + "<click:suggest_command:'/ys ip '><yellow>/ys ip <IP|refresh></yellow></click> <gray>— 离线双栈 IP 情报</gray>\n"
+                                + "  <gray>/ys quarantine 玩家 on 原因（5 分钟）或 off；手动处置需在 30 秒内确认。</gray>\n"
                                 + "  <gray>处置与运维:</gray> <white>/ys report</white> | <white>/ys punish</white> | <white>/ys revoke</white> | <white>/ys quarantine</white> | <white>/ys brake</white> | <white>/ys purge</white> | <white>/ys simulate</white> | <white>/ys reload</white>\n"
                                 + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>",
                         "<dark_gray>━━━━━━━━ </dark_gray><gradient:#22d3ee:#3b82f6><bold>YunqiSentinel Admin Reference</bold></gradient><dark_gray> ━━━━━━━━</dark_gray>\n"
@@ -247,6 +248,7 @@ public final class Messages {
                                 + "<click:run_command:'/ys inspect 16 30'><yellow>/ys inspect [radius] [days] [actor]</yellow></click> <gray>— Spatial Forensics</gray>\n"
                                 + "  <click:suggest_command:'/ys risk '><yellow>/ys risk <player|UUID></yellow></click> <gray>— Trust/Risk</gray>  <dark_gray>|</dark_gray>  "
                                 + "<click:suggest_command:'/ys ip '><yellow>/ys ip <addr|refresh></yellow></click> <gray>— Offline IP Intel</gray>\n"
+                                + "  <gray>/ys quarantine player on reason (5 minutes) or off; confirm manual actions within 30s.</gray>\n"
                                 + "  <gray>Ops:</gray> <white>/ys report</white> | <white>/ys punish</white> | <white>/ys revoke</white> | <white>/ys quarantine</white> | <white>/ys brake</white> | <white>/ys purge</white> | <white>/ys simulate</white> | <white>/ys reload</white>\n"
                                 + "<dark_gray>━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</dark_gray>"
                 )
@@ -312,19 +314,19 @@ public final class Messages {
         String shortHash = bundleSha256 != null && bundleSha256.length() > 20
                 ? bundleSha256.substring(0, 20) + "..."
                 : (bundleSha256 == null || bundleSha256.isBlank() ? "N/A" : bundleSha256);
-        String wlText = wantedLevel.name() + " (" + (zh ? wantedLevel.labelZh() : wantedLevel.labelEn()) + ")";
+        String wlText = wantedLevel == null ? tr("人工复核", "Manual review") : wantedLevel.name() + " (" + (zh ? wantedLevel.labelZh() : wantedLevel.labelEn()) + ")";
         return parse(
                 tr(
-                        "<gradient:#ef4444:#f97316><bold>YunqiSentinel 安全拦截</bold></gradient>\n\n"
+                        "<gradient:#ef4444:#f97316><bold>YunqiSentinel 访问受限</bold></gradient>\n\n"
                                 + "<gray>服务器:</gray> <white><server></white>\n"
-                                + "<gray>通缉/风险等级:</gray> <red><level></red>\n"
+                                + "<gray>复核信息:</gray> <red><level></red>\n"
                                 + "<gray>拦截原因:</gray> <white><reason></white>\n"
                                 + "<gray>关联案件 / 证据哈希:</gray> <aqua><report></aqua> <dark_gray>/</dark_gray> <dark_aqua><hash></dark_aqua>\n\n"
                                 + "<yellow>如认为存在误判，您拥有完整申诉权利：</yellow>\n"
                                 + "<gray><appeal></gray>",
-                        "<gradient:#ef4444:#f97316><bold>YunqiSentinel Access Denied</bold></gradient>\n\n"
+                        "<gradient:#ef4444:#f97316><bold>YunqiSentinel Access Restricted</bold></gradient>\n\n"
                                 + "<gray>Server:</gray> <white><server></white>\n"
-                                + "<gray>Wanted Level:</gray> <red><level></red>\n"
+                                + "<gray>Review:</gray> <red><level></red>\n"
                                 + "<gray>Reason:</gray> <white><reason></white>\n"
                                 + "<gray>Case / Bundle Hash:</gray> <aqua><report></aqua> <dark_gray>/</dark_gray> <dark_aqua><hash></dark_aqua>\n\n"
                                 + "<yellow>If you believe this is an error, you may appeal transparently:</yellow>\n"
@@ -431,12 +433,12 @@ public final class Messages {
                 .collect(Collectors.joining(", "));
         String lastTime = TS_FMT.format(Instant.ofEpochSecond(suspect.lastEpochSec()));
         String firstTime = TS_FMT.format(Instant.ofEpochSecond(suspect.firstEpochSec()));
-        String safeTargetArg = sanitizeCommandToken(suspect.actorName());
+        String safeTargetArg = suspect.actorName();
         IncidentCategory inferredCat = inferCategoryFromSuspect(suspect);
         String kindLabel = labelActorKind(suspect.actorKind());
         String catLabel = labelCategory(inferredCat);
         String defaultReason = tr(
-                "坐标(" + suspect.sampleX() + "," + suspect.sampleY() + "," + suspect.sampleZ() + ")附近发现异常破坏",
+                "坐标(" + suspect.sampleX() + "," + suspect.sampleY() + "," + suspect.sampleZ() + ")附近发现相关记录",
                 "Suspicious_activity_near_" + suspect.sampleX() + "_" + suspect.sampleY() + "_" + suspect.sampleZ()
         );
         String reportCmd = "/report submit " + safeTargetArg + " " + inferredCat.name() + " " + defaultReason;
@@ -476,7 +478,7 @@ public final class Messages {
                 unparsed("breakdown", breakdown),
                 unparsed("time", lastTime)
         );
-        return prefix.append(button);
+        return YsCommand.playerName(suspect.actorName()) ? prefix.append(button) : prefix;
     }
 
     /**
@@ -507,7 +509,7 @@ public final class Messages {
      */
     public Component formatAnomalyAlert(AnomalyAlert alert, String bundleSha256) {
         String actorName = alert.actor() != null ? alert.actor().username() : "UNKNOWN";
-        String safeActorToken = sanitizeCommandToken(actorName);
+        var actorId = alert.actor() == null ? null : YsCommand.explicitId(alert.actor().uuid());
         String cat = zh ? alert.category().labelZh() : alert.category().labelEn();
         String privBadge = alert.actorIsPrivileged()
                 ? tr("<red><bold>[特权账号/管理员]</bold></red> ", "<red><bold>[PRIVILEGED/STAFF]</bold></red> ")
@@ -521,8 +523,9 @@ public final class Messages {
                 .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand(
                         "/ys inspect " + sanitizeCommandToken(alert.world()) + " "
                                 + alert.x() + " " + alert.y() + " " + alert.z() + " 16 1"));
-        Component quarantineBtn = parse(tr(" <red>[软隔离]</red>", " <red>[Quarantine]</red>"))
-                .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/ys quarantine " + safeActorToken));
+        Component quarantineBtn = actorId == null || !YsCommand.otherPlayer(null, alert.actor()) || !YsCommand.playerName(actorName)
+                ? Component.empty() : parse(tr(" <yellow>[填写临时隔离原因]</yellow>", " <yellow>[Draft quarantine reason]</yellow>"))
+                .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/ys quarantine " + actorId + " on "));
 
         Component body = prefixed(
                 privBadge + brakeBadge + " <white><actor></white> <gray>-</gray> <gold><cat></gold> "
@@ -626,7 +629,7 @@ public final class Messages {
                                 + "<dark_gray>说明: <exp></dark_gray>",
                         "<white>Player Risk Profile:</white> <aqua><name></aqua> <dark_gray>(<ns>, source: <src>)</dark_gray>\n"
                                 + "<gray>Trust Score (T):</gray> <green><trust></green> <dark_gray>|</dark_gray> <gray>Dynamic Risk (R):</gray> " + wlColor + "<risk>" + wlClose + "\n"
-                                + "<gray>Wanted Level:</gray> " + wlColor + "<wl>" + wlClose + " <dark_gray>|</dark_gray> <gray>Local Policy:</gray> <yellow><policy></yellow>\n"
+                                + "<gray>Risk level:</gray> " + wlColor + "<wl>" + wlClose + " <dark_gray>|</dark_gray> <gray>Local Policy:</gray> <yellow><policy></yellow>\n"
                                 + "<gray>Breakdown:</gray> <gray>Fed=<fed> Local=<loc> Evasion=<eva> Vel=<vel> | Strikes=<strikes> Clusters=<clusters></gray>\n"
                                 + "<gray>Soft Quarantine:</gray> " + (quarantined ? "<red>ACTIVE</red>" : "<green>None</green>")
                                 + foreignLineEn + "\n"

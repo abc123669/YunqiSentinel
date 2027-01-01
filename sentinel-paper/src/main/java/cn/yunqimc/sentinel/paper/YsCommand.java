@@ -21,6 +21,8 @@ import cn.yunqimc.sentinel.ipdb.IpIntelService;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -32,7 +34,9 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -69,6 +73,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         Messages m = runtime.messages();
         if (!sender.hasPermission("yunqisentinel.staff")) {
+            confirmations.take(sender instanceof Player p ? p.getUniqueId() : sender, null, System.nanoTime());
             sender.sendMessage(m.noPermission());
             return true;
         }
@@ -93,9 +98,8 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             case "risk" -> handleRisk(sender, args);
             case "ip" -> handleIp(sender, args);
             case "report" -> handleStaffReport(sender, args);
-            case "punish" -> handlePunish(sender, args);
+            case "punish", "quarantine", "confirm" -> handleManual(sender, sub, args);
             case "revoke" -> handleRevoke(sender, args);
-            case "quarantine" -> handleQuarantine(sender, args);
             case "brake" -> handleBrake(sender, args);
             case "purge" -> handlePurge(sender, args);
             case "simulate" -> handleSimulate(sender, args);
@@ -594,15 +598,13 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(m.error("无效分类: <c>", "Invalid category: <c>", Messages.unparsed("c", args[2])));
             return;
         }
-        String reason = joinArgs(args, 3);
+        String reason = joinArgs(args, 3).strip();
+        PlayerIdentity target = checkedTarget(runtime, sender, args[1], reason);
+        if (target == null) return;
         PlayerIdentity reporter = (sender instanceof Player p)
                 ? runtime.resolveIdentity(p.getUniqueId(), p.getName())
                 : PlayerIdentity.offline(runtime.serverKeyId(), "00000000-0000-0000-0000-000000000000", "CONSOLE");
-        Player onlineTarget = Bukkit.getPlayerExact(args[1]);
-        PlayerIdentity target = onlineTarget != null
-                ? runtime.resolveIdentity(onlineTarget.getUniqueId(), onlineTarget.getName())
-                : runtime.resolvePlayerByName(args[1]);
-        boolean priv = onlineTarget != null ? runtime.isPrivileged(onlineTarget) : runtime.isPrivilegedOffline(tryParseUuid(target.uuid()));
+        boolean priv = runtime.isPrivilegedOffline(UUID.fromString(target.uuid()));
 
         String world = (sender instanceof Player p && p.getLocation().getWorld() != null) ? p.getLocation().getWorld().getName() : null;
         Integer x = (sender instanceof Player p) ? p.getLocation().getBlockX() : null;
@@ -619,49 +621,188 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
         });
     }
 
-    private void handlePunish(CommandSender sender, String[] args) {
+    static final long CONFIRM_NANOS = TimeUnit.SECONDS.toNanos(30);
+    static final long QUARANTINE_SECONDS = 300L;
+    static final long RESTRICTION_SECONDS = 3600L;
+    private static final UUID ZERO = new UUID(0, 0);
+    private final Confirmations confirmations = new Confirmations();
+
+    record ManualRequest(String input, PlayerIdentity target, EnforcementAction action, String reason, boolean localOnly) {
+        long seconds() {
+            return action == EnforcementAction.SOFT_QUARANTINE ? QUARANTINE_SECONDS : RESTRICTION_SECONDS;
+        }
+    }
+
+    // The confirmation contains no editable payload. Replace older previews, consume before dispatch.
+    static final class Confirmations {
+        private record Pending(String token, ManualRequest request, long started) {}
+        private final Map<Object, Pending> pending = new HashMap<>();
+
+        synchronized String preview(Object actor, ManualRequest request, long now) {
+            pending.values().removeIf(p -> now - p.started() >= CONFIRM_NANOS);
+            String token = UUID.randomUUID().toString();
+            pending.put(actor, new Pending(token, request, now));
+            return token;
+        }
+
+        synchronized ManualRequest take(Object actor, String token, long now) {
+            Pending p = pending.remove(actor);
+            return p != null && p.token().equals(token) && now - p.started() >= 0
+                    && now - p.started() < CONFIRM_NANOS ? p.request() : null;
+        }
+
+        synchronized void cancelTarget(String uuid) {
+            pending.values().removeIf(p -> p.request().target().uuid().equalsIgnoreCase(uuid));
+        }
+    }
+
+    static boolean validReason(String reason) {
+        return reason != null && reason.length() <= 256 && reason.codePoints().anyMatch(Character::isLetterOrDigit)
+                && reason.codePoints().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT
+                || c == '§' || c == 0x2028 || c == 0x2029);
+    }
+
+    static UUID explicitId(String raw) {
+        if (raw == null || !raw.matches("(?i)[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")) return null;
+        return UUID.fromString(raw.length() == 36 ? raw : raw.replaceFirst(
+                "(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"));
+    }
+
+    static boolean playerName(String name) {
+        return name != null && name.matches("[.A-Za-z0-9_+-]{1,32}") && explicitId(name) == null;
+    }
+
+    // Do not mint OfflinePlayer UUIDs or treat unverified report history as proof of a local player.
+    static PlayerIdentity knownTarget(SentinelPluginRuntime runtime, String raw) {
+        UUID id = explicitId(raw);
+        if (ZERO.equals(id) || (id == null && !playerName(raw))) return null;
+        Player online = id == null ? Bukkit.getPlayerExact(raw) : Bukkit.getPlayer(id);
+        OfflinePlayer found = online != null ? online : id == null
+                ? Bukkit.getOfflinePlayerIfCached(raw) : Bukkit.getOfflinePlayer(id);
+        if (found == null || (online == null && !found.hasPlayedBefore()) || ZERO.equals(found.getUniqueId())
+                || !playerName(found.getName()) || (id == null && !raw.equalsIgnoreCase(found.getName()))) return null;
+        return runtime.resolveIdentity(found.getUniqueId(), found.getName());
+    }
+
+    static boolean otherPlayer(UUID actor, PlayerIdentity target) {
+        UUID id = target == null ? null : explicitId(target.uuid());
+        return id != null && !ZERO.equals(id) && !id.equals(actor);
+    }
+
+    static PlayerIdentity checkedTarget(SentinelPluginRuntime runtime, CommandSender sender, String raw, String reason) {
         Messages m = runtime.messages();
-        if (!sender.hasPermission("yunqisentinel.admin")) {
+        if (!validReason(reason)) {
+            sender.sendMessage(m.warn("请填写具体原因（不超过 256 字符，不含控制符或颜色码）。",
+                    "Provide a specific reason (up to 256 characters, without control or color codes)."));
+            return null;
+        }
+        PlayerIdentity target = knownTarget(runtime, raw);
+        if (!otherPlayer(sender instanceof Player p ? p.getUniqueId() : null, target)) {
+            sender.sendMessage(m.warn("请指定其他已在本服登录过的玩家，使用完整名称或 UUID。",
+                    "Specify another known local player by exact name or UUID."));
+            return null;
+        }
+        return target;
+    }
+
+    static boolean canModerate(boolean staff, boolean admin) {
+        return staff && admin;
+    }
+
+    static boolean release(String arg) {
+        return "off".equalsIgnoreCase(arg) || "clear".equalsIgnoreCase(arg) || "remove".equalsIgnoreCase(arg);
+    }
+
+    static EnforcementAction manualAction(String raw) {
+        return switch (raw.toUpperCase(Locale.ROOT)) {
+            case "DENY_JOIN", "TEMP_BAN", "SOFT_QUARANTINE", "STAFF_ALERT" -> EnforcementAction.valueOf(raw.toUpperCase(Locale.ROOT));
+            default -> null;
+        };
+    }
+
+    private void handleManual(CommandSender sender, String sub, String[] args) {
+        Messages m = runtime.messages();
+        Object actor = sender instanceof Player p ? p.getUniqueId() : sender;
+        if (!canModerate(sender.hasPermission("yunqisentinel.staff"), sender.hasPermission("yunqisentinel.admin"))
+                || !(sender instanceof Player
+                || sender instanceof ConsoleCommandSender || sender instanceof RemoteConsoleCommandSender)) {
+            confirmations.take(actor, null, System.nanoTime());
             sender.sendMessage(m.noPermission());
             return;
         }
-        if (args.length < 4) {
-            sender.sendMessage(m.warn(
-                    "用法: /ys punish <玩家> <DENY_JOIN|TEMP_BAN|SOFT_QUARANTINE|STAFF_ALERT> <原因...>",
-                    "Usage: /ys punish <player> <DENY_JOIN|TEMP_BAN|SOFT_QUARANTINE|STAFF_ALERT> <reason...>"
-            ));
+        if (sub.equals("confirm")) {
+            ManualRequest request = confirmations.take(actor, args.length == 2 ? args[1] : null, System.nanoTime());
+            if (request == null || !request.target().equals(checkedTarget(runtime, sender, request.input(), request.reason()))) {
+                sender.sendMessage(m.warn("确认无效、已过期或目标已变化，请重新核对。",
+                        "Confirmation invalid, expired or target changed. Review again."));
+                return;
+            }
+            applyManual(sender, request);
             return;
         }
-        EnforcementAction action;
-        try {
-            action = EnforcementAction.valueOf(args[2].trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            sender.sendMessage(m.error("无效处罚动作: <a>", "Invalid action: <a>", Messages.unparsed("a", args[2])));
+        boolean local = sub.equals("quarantine");
+        if (local && args.length >= 3 && release(args[2])) {
+            clearQuarantine(sender, args[1]);
             return;
         }
-        String reason = joinArgs(args, 3);
-        Player onlineTarget = Bukkit.getPlayerExact(args[1]);
-        PlayerIdentity target = onlineTarget != null
-                ? runtime.resolveIdentity(onlineTarget.getUniqueId(), onlineTarget.getName())
-                : runtime.resolvePlayerByName(args[1]);
+        if (args.length < 4 || (local && !"on".equalsIgnoreCase(args[2]))) {
+            sender.sendMessage(local ? m.warn("用法: /ys quarantine <玩家> on <原因...> 或 /ys quarantine <玩家> off",
+                    "Usage: /ys quarantine <player> on <reason...> or /ys quarantine <player> off")
+                    : m.warn("用法: /ys punish <玩家> <DENY_JOIN|TEMP_BAN|SOFT_QUARANTINE|STAFF_ALERT> <原因...>",
+                    "Usage: /ys punish <player> <DENY_JOIN|TEMP_BAN|SOFT_QUARANTINE|STAFF_ALERT> <reason...>"));
+            return;
+        }
+        EnforcementAction action = local ? EnforcementAction.SOFT_QUARANTINE : manualAction(args[2]);
+        if (action == null) {
+            sender.sendMessage(m.error("无效处置动作。", "Unsupported action."));
+            return;
+        }
+        String reason = joinArgs(args, 3).strip();
+        PlayerIdentity target = checkedTarget(runtime, sender, args[1], reason);
+        if (target == null) return;
+        ManualRequest request = new ManualRequest(args[1], target, action, reason, local);
+        String token = confirmations.preview(actor, request, System.nanoTime());
+        String scope = local ? m.tr("仅本地", "local only") : m.tr("本地，可能同步", "local, may sync");
+        sender.sendMessage(m.warn("待确认：<p> (<id>) · <act> · <sec> 秒 · <scope> · 原因：<reason>\n30 秒内输入 /ys confirm <token>",
+                "Review: <p> (<id>) · <act> · <sec>s · <scope> · Reason: <reason>\nWithin 30s type /ys confirm <token>",
+                Messages.unparsed("p", target.username()), Messages.unparsed("id", target.uuid()),
+                Messages.unparsed("act", action.name()), Messages.unparsed("sec", request.seconds()),
+                Messages.unparsed("scope", scope), Messages.unparsed("reason", reason), Messages.unparsed("token", token))
+                .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/ys confirm " + token)));
+    }
 
+    private void applyManual(CommandSender sender, ManualRequest request) {
+        Messages m = runtime.messages();
+        PlayerIdentity target = request.target();
+        EnforcementAction action = request.action();
+        String reason = request.reason();
+        UUID id = UUID.fromString(target.uuid());
+        if (request.localOnly()) {
+            runtime.localStore().setQuarantine(target, "Manual quarantine by " + sender.getName() + ": " + reason,
+                    sender.getName(), runtime.isPrivilegedOffline(id), request.seconds());
+            sender.sendMessage(m.info("已对 <p> 设置 <sec> 秒临时隔离。", "Temporary quarantine for <p>: <sec>s.",
+                    Messages.unparsed("p", target.username()), Messages.unparsed("sec", request.seconds())));
+            return;
+        }
+        Player onlineTarget = Bukkit.getPlayer(id);
         runAsyncWithReplies(sender, () -> {
-            PunishmentSyncEvent ev = runtime.publishLocalAndFederatedPunishment(target, action, reason, null);
+            long expires = Instant.now().getEpochSecond() + request.seconds();
+            PunishmentSyncEvent ev = runtime.publishLocalAndFederatedPunishment(target, action, reason, expires);
             if (onlineTarget != null && (action == EnforcementAction.DENY_JOIN || action == EnforcementAction.TEMP_BAN)) {
                 runtime.scheduler().runEntity(onlineTarget, () -> {
                     if (onlineTarget.isOnline()) {
                         onlineTarget.kick(m.formatDenyJoinScreen(
                                 runtime.config().serverName(),
-                                cn.yunqimc.sentinel.api.model.WantedLevel.L4_WANTED,
-                                reason, ev.bundleSha256(), ev.eventId(),
+                                null,
+                                reason + m.tr("；截止：", "; until: ") + Instant.ofEpochSecond(expires), ev.bundleSha256(), ev.eventId(),
                                 m.tr("申诉请提供处罚编号 " + ev.eventId(), "Reference punishment ID " + ev.eventId() + " to appeal.")
                         ));
                     }
                 });
             }
             return List.of(m.success(
-                    "已发布本地/跨服同步处罚 <aqua><id></aqua>: <white><p></white> -> <yellow><act></yellow> (<reason>)",
-                    "Published punishment event <aqua><id></aqua>: <white><p></white> -> <yellow><act></yellow> (<reason>)",
+                    "已记录处置 <aqua><id></aqua>: <white><p></white> -> <yellow><act></yellow> (<reason>)",
+                    "Recorded action <aqua><id></aqua>: <white><p></white> -> <yellow><act></yellow> (<reason>)",
                     Messages.unparsed("id", ev.eventId()),
                     Messages.unparsed("p", target.username()),
                     Messages.unparsed("act", m.isChinese() ? (action.labelZh() + " (" + action.name() + ")") : action.name()),
@@ -693,33 +834,17 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
         });
     }
 
-    private void handleQuarantine(CommandSender sender, String[] args) {
+    private void clearQuarantine(CommandSender sender, String input) {
         Messages m = runtime.messages();
-        if (!sender.hasPermission("yunqisentinel.admin")) {
-            sender.sendMessage(m.noPermission());
-            return;
-        }
-        if (args.length < 2) {
-            sender.sendMessage(m.warn("用法: /ys quarantine <玩家名> [off]", "Usage: /ys quarantine <player> [off]"));
-            return;
-        }
-        Player online = Bukkit.getPlayerExact(args[1]);
-        PlayerIdentity target = online != null
-                ? runtime.resolveIdentity(online.getUniqueId(), online.getName())
-                : runtime.resolvePlayerByName(args[1]);
-
-        if (args.length >= 3 && ("off".equalsIgnoreCase(args[2]) || "clear".equalsIgnoreCase(args[2]) || "remove".equalsIgnoreCase(args[2]))) {
-            boolean removed = runtime.localStore().clearQuarantine(target.uuid());
-            runtime.anomalyShield().clearWindow(target.canonicalKey());
-            sender.sendMessage(removed
-                    ? m.success("已解除 <white><p></white> 的软隔离状态。", "Cleared Soft Quarantine for <white><p></white>.", Messages.unparsed("p", target.username()))
-                    : m.warn("<white><p></white> 当前未处于软隔离状态。", "<white><p></white> is not currently quarantined.", Messages.unparsed("p", target.username())));
-        } else {
-            boolean priv = online != null && runtime.isPrivileged(online);
-            runtime.localStore().setQuarantine(target, "Manual quarantine by " + sender.getName(), sender.getName(), priv, 0L);
-            sender.sendMessage(m.warn("已对 <white><p></white> 启用软隔离观察（禁止破坏/容器/危险命令）。",
-                    "Applied Soft Quarantine to <white><p></white> (read-only mode).", Messages.unparsed("p", target.username())));
-        }
+        // Permit release by UUID even after cache eviction, including self-release.
+        PlayerIdentity target = knownTarget(runtime, input);
+        if (target == null) target = runtime.resolvePlayerByName(input);
+        confirmations.cancelTarget(target.uuid());
+        boolean removed = runtime.localStore().clearQuarantine(target.uuid());
+        runtime.anomalyShield().clearWindow(target.canonicalKey());
+        sender.sendMessage(removed
+                ? m.success("已解除 <white><p></white> 的软隔离状态。", "Cleared Soft Quarantine for <white><p></white>.", Messages.unparsed("p", target.username()))
+                : m.warn("<white><p></white> 当前未处于软隔离状态。", "<white><p></white> is not currently quarantined.", Messages.unparsed("p", target.username())));
     }
 
     private void handleBrake(CommandSender sender, String[] args) {
@@ -750,8 +875,8 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
         SentinelConfig updated = SentinelConfig.setEmergencyBrakeEnabled(runtime.plugin(), enable);
         runtime.applyUpdatedConfig(updated);
         sender.sendMessage(enable
-                ? m.warn("已启用实验性紧急熔断 (已保存至 config.yml)：检测到严重炸服/刷实体风暴时将自动拦截并临时软隔离行为人！",
-                         "EXPERIMENTAL Emergency Brake ENABLED (saved): severe TNT/NPC storms will auto-cancel & soft-quarantine!")
+                ? m.warn("已启用实验性紧急熔断 (已保存至 config.yml)：检测到严重炸服/刷实体风暴时按配置拦截相关动作，账号隔离须另行开启。",
+                         "EXPERIMENTAL Emergency Brake ENABLED (saved): severe TNT/NPC storms use configured actions; account quarantine is opt-in.")
                 : m.success("已关闭实验性紧急熔断 (恢复安全默认并保存至 config.yml)。",
                             "Experimental Emergency Brake DISABLED (safe default restored & saved)."));
     }
@@ -843,10 +968,9 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
             return;
         }
         SimulateRequest req = reqOpt.get();
-        PlayerIdentity actor = runtime.resolvePlayerByName(req.actorName());
-        boolean priv = req.explicitPrivileged() != null
-                ? req.explicitPrivileged()
-                : runtime.isPrivilegedOffline(tryParseUuid(actor.uuid()));
+        // The simulation service can trip the real emergency brake. Never feed it a real account.
+        PlayerIdentity actor = simulationActor(runtime.serverKeyId(), req.actorName());
+        boolean priv = Boolean.TRUE.equals(req.explicitPrivileged());
 
         String world = (sender instanceof Player p && p.getLocation().getWorld() != null) ? p.getLocation().getWorld().getName() : "world";
         int x = (sender instanceof Player p) ? p.getLocation().getBlockX() : 0;
@@ -861,7 +985,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                     "安全演练完成 (未破坏真实方块): type=<t>, actor=<a1>, privileged=<priv>, count=<c>, anomalous=<an>, score=<sc>, brake=<br>, bundle=<hash>",
                     "Safe synthetic simulation finished (0 real blocks modified): type=<t>, actor=<a1>, privileged=<priv>, count=<c>, anomalous=<an>, score=<sc>, brake=<br>, bundle=<hash>",
                     Messages.unparsed("t", req.type().name()),
-                    Messages.unparsed("a1", req.actorName()),
+                    Messages.unparsed("a1", actor.username()),
                     Messages.unparsed("priv", priv),
                     Messages.unparsed("c", req.count()),
                     Messages.unparsed("an", out.anomalous()),
@@ -944,7 +1068,7 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
                 case "report" -> filterPrefix(Arrays.stream(IncidentCategory.values()).map(Enum::name).toList(), args[2]);
                 case "inspect" -> filterPrefix(List.of("7", "15", "30"), args[2]);
                 case "punish" -> filterPrefix(List.of("DENY_JOIN", "TEMP_BAN", "SOFT_QUARANTINE", "STAFF_ALERT"), args[2]);
-                case "quarantine" -> filterPrefix(List.of("off"), args[2]);
+                case "quarantine" -> filterPrefix(List.of("on", "off"), args[2]);
                 case "simulate" -> filterPrefix(onlineNames(), args[2]);
                 case "wizard" -> "tier".equalsIgnoreCase(args[1])
                         ? filterPrefix(Arrays.stream(ConsentTier.values()).map(Enum::name).toList(), args[2])
@@ -1082,12 +1206,8 @@ public final class YsCommand implements CommandExecutor, TabCompleter {
         return Math.max(min, Math.min(max, v));
     }
 
-    private static UUID tryParseUuid(String raw) {
-        try {
-            return UUID.fromString(raw);
-        } catch (IllegalArgumentException e) {
-            return new UUID(0L, 0L);
-        }
+    static PlayerIdentity simulationActor(String serverId, String label) {
+        return PlayerIdentity.offline(serverId, UUID.randomUUID().toString(), "[SIM]" + label);
     }
 
     private static String shortHex(String hex) {

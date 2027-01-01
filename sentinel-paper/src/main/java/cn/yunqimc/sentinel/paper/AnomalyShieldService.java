@@ -91,30 +91,25 @@ public final class AnomalyShieldService {
         void quarantine(PlayerIdentity actor, boolean privileged, String reason, long durationSeconds);
     }
 
+    private enum Signal { PRIME, SPAWN, COMMAND, BREAK }
+
     private static final class ActorWindow {
-        final Deque<Long> tntMillis = new ArrayDeque<>();
-        final Deque<Long> npcMillis = new ArrayDeque<>();
-        final Deque<Long> dangerCmdMillis = new ArrayDeque<>();
-        final Deque<Long> normalModCmdMillis = new ArrayDeque<>();
-        final Deque<Long> blockBreakMillis = new ArrayDeque<>();
-        final Deque<Long> containerLootMillis = new ArrayDeque<>();
-        long lastAlertMillis = 0L;
-        long activeBrakeUntilMillis = 0L;
-        volatile long lastActivityMillis = 0L;
+        final Map<Signal, Deque<Long>> times = new java.util.EnumMap<>(Signal.class);
+        final Map<Signal, Long> lastAlerts = new java.util.EnumMap<>(Signal.class);
+        long activeBrakeUntilMillis;
+        long quarantineUntilMillis;
+        volatile long lastActivityMillis;
 
-        synchronized void prune(long cutoffMillis) {
-            pruneDeque(tntMillis, cutoffMillis);
-            pruneDeque(npcMillis, cutoffMillis);
-            pruneDeque(dangerCmdMillis, cutoffMillis);
-            pruneDeque(normalModCmdMillis, cutoffMillis);
-            pruneDeque(blockBreakMillis, cutoffMillis);
-            pruneDeque(containerLootMillis, cutoffMillis);
-        }
-
-        private static void pruneDeque(Deque<Long> q, long cutoffMillis) {
-            while (!q.isEmpty() && q.peekFirst() < cutoffMillis) {
-                q.pollFirst();
+        int record(Signal signal, long now, long cutoff, int delta) {
+            Deque<Long> queue = times.computeIfAbsent(signal, ignored -> new ArrayDeque<>());
+            while (!queue.isEmpty() && queue.peekFirst() < cutoff) queue.removeFirst();
+            // Keep the newest samples even for malformed batch sizes. Covers all configurable thresholds.
+            int capacity = signal == Signal.BREAK ? 10_000 : 1024;
+            for (int i = 0; i < Math.min(delta, capacity); i++) {
+                if (queue.size() == capacity) queue.removeFirst();
+                queue.addLast(now);
             }
+            return queue.size();
         }
     }
 
@@ -202,31 +197,39 @@ public final class AnomalyShieldService {
         this.asyncExecutor = asyncExecutor != null ? asyncExecutor : Runnable::run;
     }
 
+    /** Direct actor-attributed ignitions only; never placements or propagated explosions. */
     public AnomalyOutcome recordTntActivity(PlayerIdentity actor, boolean privileged, String world, int x, int y, int z, int delta) {
-        return recordSignal(actor, privileged, world, x, y, z, Math.max(1, delta), 0, 0, 0, 0, 0, false, false);
+        return recordSignal(actor, privileged, world, x, y, z, Signal.PRIME, delta, false, false);
     }
 
     public AnomalyOutcome recordNpcOrEntitySpawn(PlayerIdentity actor, boolean privileged, String world, int x, int y, int z, int delta) {
-        return recordSignal(actor, privileged, world, x, y, z, 0, Math.max(1, delta), 0, 0, 0, 0, false, false);
+        return recordSignal(actor, privileged, world, x, y, z, Signal.SPAWN, delta, false, false);
     }
 
     public AnomalyOutcome recordDangerousCommand(PlayerIdentity actor, boolean privileged, String world, int x, int y, int z) {
-        return recordSignal(actor, privileged, world, x, y, z, 0, 0, 1, 0, 0, 0, false, false);
+        return recordSignal(actor, privileged, world, x, y, z, Signal.COMMAND, 1, false, false);
     }
 
     public AnomalyOutcome recordNormalModerationCommand(PlayerIdentity actor, boolean privileged, String world, int x, int y, int z) {
-        return recordSignal(actor, privileged, world, x, y, z, 0, 0, 0, 1, 0, 0, false, false);
+        return AnomalyOutcome.benign(new AbuseAssessment(false, true, IncidentCategory.OTHER, Severity.MINOR, 0, false, "Normal moderation"));
     }
 
     public AnomalyOutcome recordBlockBreak(PlayerIdentity actor, boolean privileged, String world, int x, int y, int z, int delta) {
-        return recordSignal(actor, privileged, world, x, y, z, 0, 0, 0, 0, Math.max(1, delta), 0, false, false);
+        return recordSignal(actor, privileged, world, x, y, z, Signal.BREAK, delta, false, false);
     }
 
     public AnomalyOutcome recordContainerTake(PlayerIdentity actor, boolean privileged, String world, int x, int y, int z) {
-        return recordSignal(actor, privileged, world, x, y, z, 0, 0, 0, 0, 0, 1, false, false);
+        // A click does not prove a transfer succeeded, let alone that a container was emptied.
+        return observedOnly();
+    }
+
+    private static AnomalyOutcome observedOnly() {
+        return AnomalyOutcome.benign(new AbuseAssessment(false, false, IncidentCategory.OTHER,
+                Severity.MINOR, 0, false, "Insufficient same-action evidence"));
     }
 
     /**
+     * Diagnostic only, not an actor-wide enforcement predicate.
      * Checks whether the experimental emergency brake is currently actively throttling this actor.
      */
     public boolean isBrakeActiveFor(String actorCanonicalKey) {
@@ -338,9 +341,9 @@ public final class AnomalyShieldService {
         windows.remove(actor.canonicalKey());
         // simulateSyntheticAnomaly is invoked from async command handlers / unit tests and returns the signed bundle hash
         if (type == SimulationType.TNT) {
-            return recordSignal(actor, privileged, world, x, y, z, clampedCount, 0, 0, 0, 0, 0, true, true);
+            return recordSignal(actor, privileged, world, x, y, z, Signal.PRIME, clampedCount, true, true);
         }
-        return recordSignal(actor, privileged, world, x, y, z, 0, clampedCount, 0, 0, 0, 0, true, true);
+        return recordSignal(actor, privileged, world, x, y, z, Signal.SPAWN, clampedCount, true, true);
     }
 
     private AnomalyOutcome recordSignal(
@@ -350,12 +353,8 @@ public final class AnomalyShieldService {
             int x,
             int y,
             int z,
-            int tntDelta,
-            int npcDelta,
-            int dangerCmdDelta,
-            int normalModDelta,
-            int blockBreakDelta,
-            int containerDelta,
+            Signal signal,
+            int delta,
             boolean bypassCooldown,
             boolean forceSyncBundle
     ) {
@@ -376,89 +375,57 @@ public final class AnomalyShieldService {
         }
         ActorWindow win = windows.computeIfAbsent(actor.canonicalKey(), k -> new ActorWindow());
 
-        int tntCount;
-        int npcCount;
-        int dangerCmdCount;
-        int normalModCount;
-        int blockBreakCount;
-        int containerCount;
+        int dominantCount;
         boolean shouldEmitAlert;
-
-        synchronized (win) {
-            win.lastActivityMillis = nowMs;
-            win.prune(nowMs - windowMs);
-            for (int i = 0; i < tntDelta; i++) win.tntMillis.addLast(nowMs);
-            for (int i = 0; i < npcDelta; i++) win.npcMillis.addLast(nowMs);
-            for (int i = 0; i < dangerCmdDelta; i++) win.dangerCmdMillis.addLast(nowMs);
-            for (int i = 0; i < normalModDelta; i++) win.normalModCmdMillis.addLast(nowMs);
-            for (int i = 0; i < blockBreakDelta; i++) win.blockBreakMillis.addLast(nowMs);
-            for (int i = 0; i < containerDelta; i++) win.containerLootMillis.addLast(nowMs);
-
-            tntCount = win.tntMillis.size();
-            npcCount = win.npcMillis.size();
-            dangerCmdCount = win.dangerCmdMillis.size();
-            normalModCount = win.normalModCmdMillis.size();
-            blockBreakCount = win.blockBreakMillis.size();
-            containerCount = win.containerLootMillis.size();
-            shouldEmitAlert = bypassCooldown || (nowMs - win.lastAlertMillis) >= ALERT_COOLDOWN_MS;
-        }
-
-        double mspt = msptSupplier.get();
-        ActorTelemetrySnapshot snap = new ActorTelemetrySnapshot(
-                privileged,
-                tntCount,
-                npcCount,
-                dangerCmdCount,
-                normalModCount,
-                blockBreakCount,
-                containerCount,
-                mspt,
-                mon.windowSeconds()
-        );
-        AbuseAssessment assessment = detector.evaluate(snap);
-
-        boolean thresholdMet = tntCount >= mon.tntThreshold()
-                || npcCount >= mon.npcEntityThreshold()
-                || blockBreakCount >= mon.blockBreakThreshold()
-                || dangerCmdCount >= mon.dangerousCommandThreshold()
-                || containerCount >= 6
-                || (mspt >= mon.msptLagThreshold() && npcCount >= Math.max(8, mon.npcEntityThreshold() / 2));
-
-        if (!assessment.anomalous() || !thresholdMet) {
-            return AnomalyOutcome.benign(assessment);
-        }
-
+        boolean brakeTriggered;
+        boolean actorQuarantined;
+        ActorTelemetrySnapshot snap;
+        AbuseAssessment assessment;
         SentinelConfig.EmergencyBrakeSettings brakeCfg = cfg.emergencyBrake();
-        boolean brakeAllowedForActor = !privileged || brakeCfg.quarantinePrivilegedActors();
-        boolean brakeTriggered = brakeCfg.enabled()
-                && assessment.recommendEmergencyBrake()
-                && brakeAllowedForActor;
-        boolean actorQuarantined = false;
-
-        if (brakeTriggered) {
-            synchronized (win) {
+        if (delta <= 0) return observedOnly();
+        int threshold = switch (signal) {
+            case PRIME -> mon.tntThreshold();
+            case SPAWN -> mon.npcEntityThreshold();
+            case COMMAND -> mon.dangerousCommandThreshold();
+            case BREAK -> mon.blockBreakThreshold();
+        };
+        synchronized (win) {
+            nowMs = Math.max(nowMs, win.lastActivityMillis);
+            win.lastActivityMillis = nowMs;
+            dominantCount = win.record(signal, nowMs, nowMs - windowMs, delta);
+            if (dominantCount < threshold) return observedOnly();
+            // Project only the current action into scoring, threshold, evidence and cooldown.
+            snap = new ActorTelemetrySnapshot(privileged,
+                    signal == Signal.PRIME ? dominantCount : 0,
+                    signal == Signal.SPAWN ? dominantCount : 0,
+                    signal == Signal.COMMAND ? dominantCount : 0, 0,
+                    signal == Signal.BREAK ? dominantCount : 0, 0,
+                    msptSupplier.get(), mon.windowSeconds());
+            assessment = detector.evaluate(snap);
+            if (!assessment.anomalous()) return AnomalyOutcome.benign(assessment);
+            brakeTriggered = brakeCfg.enabled() && assessment.recommendEmergencyBrake()
+                    && (signal == Signal.COMMAND || brakeCfg.cancelTntAndSpawns());
+            actorQuarantined = brakeTriggered && brakeCfg.autoQuarantineActor()
+                    && (!privileged || brakeCfg.quarantinePrivilegedActors()) && nowMs >= win.quarantineUntilMillis;
+            if (brakeTriggered) {
                 win.activeBrakeUntilMillis = nowMs + DEFAULT_BRAKE_QUARANTINE_SEC * 1000L;
+                if (actorQuarantined) win.quarantineUntilMillis = win.activeBrakeUntilMillis;
             }
-            if (brakeCfg.autoQuarantineActor()) {
-                actorQuarantined = true;
-                quarantineHandler.quarantine(
-                        actor,
-                        privileged,
-                        "Emergency Brake: " + assessment.category().name() + " (score=" + assessment.abuseScore() + ")",
-                        DEFAULT_BRAKE_QUARANTINE_SEC
-                );
-            }
+            Long last = win.lastAlerts.get(signal);
+            shouldEmitAlert = bypassCooldown || last == null || nowMs - last >= ALERT_COOLDOWN_MS;
+            if (shouldEmitAlert) win.lastAlerts.put(signal, nowMs);
+        }
+        if (actorQuarantined) {
+            quarantineHandler.quarantine(actor, privileged,
+                    "Emergency Brake: " + assessment.category().name() + " (score=" + assessment.abuseScore() + ")",
+                    DEFAULT_BRAKE_QUARANTINE_SEC);
         }
 
         if (!shouldEmitAlert) {
             return new AnomalyOutcome(true, false, brakeTriggered, actorQuarantined, assessment, null, null, "");
         }
 
-        synchronized (win) {
-            win.lastAlertMillis = nowMs;
-        }
-
-        int dominantCount = Math.max(tntCount, Math.max(npcCount, Math.max(dangerCmdCount, Math.max(blockBreakCount, containerCount))));
+        double mspt = snap.serverMspt();
         double ratePerSec = dominantCount / (double) Math.max(1, mon.windowSeconds());
         long nowSec = clock.instant().getEpochSecond();
         String alertId = "ano_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);

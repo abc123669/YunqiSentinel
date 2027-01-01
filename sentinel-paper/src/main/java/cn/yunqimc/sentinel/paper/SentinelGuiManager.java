@@ -64,7 +64,8 @@ public final class SentinelGuiManager implements Listener {
         ADMIN_FORENSIC_INSPECTOR,
         ADMIN_REPORTS_QUEUE,
         ADMIN_ANOMALY_SHIELD,
-        ADMIN_FEDERATION_IPDB
+        ADMIN_FEDERATION_IPDB,
+        ADMIN_REVIEW_CONFIRM
     }
 
     /**
@@ -75,9 +76,15 @@ public final class SentinelGuiManager implements Listener {
         private final MenuType type;
         private final Map<Integer, Consumer<InventoryClickEvent>> actions = new HashMap<>();
         private Inventory inventory;
+        private final UUID viewer;
 
         public SentinelMenuHolder(MenuType type) {
+            this(type, null);
+        }
+
+        private SentinelMenuHolder(MenuType type, Player viewer) {
             this.type = type;
+            this.viewer = viewer == null ? null : viewer.getUniqueId();
         }
 
         public MenuType type() {
@@ -122,15 +129,23 @@ public final class SentinelGuiManager implements Listener {
             return;
         }
         // Cancel unconditionally regardless of click type (NUMBER_KEY, SWAP_OFFHAND, MOVE_TO_OTHER_INVENTORY, COLLECT_TO_CURSOR, etc.)
+        boolean blocked = event.isCancelled();
         event.setCancelled(true);
-        if (event.getClick() == ClickType.NUMBER_KEY || event.getClick() == ClickType.SWAP_OFFHAND
-                || event.getClick() == ClickType.DOUBLE_CLICK) {
+        if (blocked || !(event.getWhoClicked() instanceof Player viewer)
+                || !viewer.getUniqueId().equals(holder.viewer) || !ordinaryClick(event.getClick())) return;
+        String permission = holder.type().name().startsWith("ADMIN_") ? "yunqisentinel.staff" : "yunqisentinel.report";
+        if (!viewer.hasPermission(permission)) {
+            viewer.sendMessage(runtime.messages().noPermission());
             return;
         }
         if (event.getClickedInventory() == null || !event.getClickedInventory().equals(top)) {
             return;
         }
         holder.dispatch(event.getRawSlot(), event);
+    }
+
+    static boolean ordinaryClick(ClickType click) {
+        return click == ClickType.LEFT || click == ClickType.RIGHT;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -146,7 +161,7 @@ public final class SentinelGuiManager implements Listener {
 
     public void openReportRoot(Player player) {
         Messages m = runtime.messages();
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_ROOT);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_ROOT, player);
         Inventory inv = createMenu(holder, 27, m.tr("<aqua><bold>YunqiSentinel 安全举报中心</bold></aqua>", "<aqua><bold>YunqiSentinel Report Center</bold></aqua>"));
         fillBorder(inv, Material.GRAY_STAINED_GLASS_PANE);
 
@@ -240,14 +255,14 @@ public final class SentinelGuiManager implements Listener {
                 if (!player.isOnline()) return;
                 if (suspects.isEmpty()) {
                     player.sendMessage(m.warn(
-                            "过去 <d> 天内周围 <r> 格未发现可疑行为记录。可走近受损区域或点击 <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click> 扩大排查范围。",
+                            "过去 <d> 天内周围 <r> 格未发现相关行为记录。可走近受损区域或点击 <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click> 扩大排查范围。",
                             "No suspect activity found within <r> blocks over the past <d> days. Move closer or click <click:run_command:'/report here 32 30'><aqua><underlined>/report here 32 30</underlined></aqua></click> to widen the scan.",
                             Messages.unparsed("d", days), Messages.unparsed("r", radius)
                     ));
                     return;
                 }
-                SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_NEARBY_SUSPECTS);
-                Inventory inv = createMenu(holder, 54, m.tr("<gold><bold>附近嫌疑人列表 (点击发起取证举报)</bold></gold>", "<gold><bold>Nearby Suspects (Click to Report)</bold></gold>"));
+                SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_NEARBY_SUSPECTS, player);
+                Inventory inv = createMenu(holder, 54, m.tr("<gold><bold>附近行为记录 (点击发起取证举报)</bold></gold>", "<gold><bold>Nearby Activity (Click to Report)</bold></gold>"));
 
                 int slot = 0;
                 for (SuspectSummary s : suspects) {
@@ -286,9 +301,11 @@ public final class SentinelGuiManager implements Listener {
                             lore
                     );
 
-                    PlayerIdentity suspectIdentity = runtime.resolvePlayerByName(s.actorName());
+                    PlayerIdentity suspectIdentity = YsCommand.knownTarget(runtime, s.actorName());
+                    if (!YsCommand.otherPlayer(player.getUniqueId(), suspectIdentity)
+                            || !suspectIdentity.canonicalKey().equalsIgnoreCase(s.actorId())) continue;
                     boolean suspectPrivileged = s.actorKind().isPrivileged()
-                            || runtime.isPrivilegedOffline(tryParseUuid(suspectIdentity.uuid()));
+                            || runtime.isPrivilegedOffline(UUID.fromString(suspectIdentity.uuid()));
                     setButton(inv, holder, slot++, item, e ->
                             openCategoryPicker(player, suspectIdentity, suspectPrivileged, world, s.sampleX(), s.sampleY(), s.sampleZ())
                     );
@@ -301,11 +318,12 @@ public final class SentinelGuiManager implements Listener {
 
     public void openOnlinePlayerPicker(Player player) {
         Messages m = runtime.messages();
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_ONLINE_PLAYERS);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_ONLINE_PLAYERS, player);
         Inventory inv = createMenu(holder, 54, m.tr("<red><bold>选择要举报的在线玩家 / 管理员</bold></red>", "<red><bold>Select Online Player / Staff</bold></red>"));
 
         int slot = 0;
         for (Player target : Bukkit.getOnlinePlayers()) {
+            if (player.getUniqueId().equals(target.getUniqueId())) continue;
             if (slot >= 45) break;
             boolean priv = runtime.isPrivileged(target);
             List<Component> lore = new ArrayList<>();
@@ -356,7 +374,7 @@ public final class SentinelGuiManager implements Listener {
             int z
     ) {
         Messages m = runtime.messages();
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_CATEGORY_PICKER);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.REPORT_CATEGORY_PICKER, reporter);
         Component title = mm(
                 m.tr("<gold><bold>选择举报分类: </bold></gold><white><target></white>",
                      "<gold><bold>Select Category: </bold></gold><white><target></white>"),
@@ -395,6 +413,13 @@ public final class SentinelGuiManager implements Listener {
                     lore
             );
             setButton(inv, holder, c.slot, catItem, e -> {
+                if (e.getClick() != ClickType.LEFT) return;
+                if (!YsCommand.otherPlayer(reporter.getUniqueId(), target)
+                        || !target.equals(YsCommand.knownTarget(runtime, target.uuid()))) {
+                    reporter.sendMessage(m.warn("目标无效或身份已变化，请重新选择。", "Target unavailable or changed. Select again."));
+                    return;
+                }
+                boolean privileged = targetIsPrivileged || runtime.isPrivilegedOffline(UUID.fromString(target.uuid()));
                 long cooldownSec = runtime.tryAcquireReportCooldownSeconds(reporter);
                 if (cooldownSec > 0L) {
                     runtime.scheduler().runEntity(reporter, () -> {
@@ -422,7 +447,7 @@ public final class SentinelGuiManager implements Listener {
                             "GUI Report: " + c.cat.labelEn() + " @ " + world + " " + x + "," + y + "," + z
                     );
                     SentinelPluginRuntime.ReportSubmissionResult res = runtime.submitReport(
-                            reporterId, target, targetIsPrivileged, c.cat,
+                            reporterId, target, privileged, c.cat,
                             guiReason,
                             world, x, y, z
                     );
@@ -436,7 +461,7 @@ public final class SentinelGuiManager implements Listener {
                                     res.bundleSha256(),
                                     res.appealToken(),
                                     res.deliveryStatus(),
-                                    targetIsPrivileged
+                                    privileged
                             ));
                         }
                     });
@@ -454,7 +479,7 @@ public final class SentinelGuiManager implements Listener {
     public void openAdminControlCenter(Player player) {
         Messages m = runtime.messages();
         SentinelConfig cfg = runtime.config();
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_CONTROL_CENTER);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_CONTROL_CENTER, player);
         Inventory inv = createMenu(holder, 54, m.tr("<aqua><bold>YunqiSentinel 管理控制中心</bold></aqua>", "<aqua><bold>YunqiSentinel Control Center</bold></aqua>"));
         fillBorder(inv, Material.BLACK_STAINED_GLASS_PANE);
 
@@ -496,7 +521,7 @@ public final class SentinelGuiManager implements Listener {
                 m.tr("<yellow><bold>📋 举报与本地审核队列</bold></yellow>", "<yellow><bold>📋 Reports & Local Queue</bold></yellow>"),
                 List.of(
                         m.tr("<gray>本地案件总数:</gray> <white>" + reportCount + "</white>", "<gray>Local Reports:</gray> <white>" + reportCount + "</white>"),
-                        m.tr("<gray>左键本地确证 / 右键驳回 (特权目标受保护)</gray>", "<gray>Left-click confirm / Right-click dismiss locally</gray>"),
+                        m.tr("<gray>左键复核 / 右键驳回 (特权目标受保护)</gray>", "<gray>Left-click review / Right-click dismiss locally</gray>"),
                         "",
                         m.tr("<yellow>▶ 点击查看案件列表</yellow>", "<yellow>▶ Click to manage reports</yellow>")
                 )
@@ -559,7 +584,7 @@ public final class SentinelGuiManager implements Listener {
     private void openSetupWizardGui(Player player) {
         Messages m = runtime.messages();
         SentinelConfig cfg = runtime.config();
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_SETUP_WIZARD);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_SETUP_WIZARD, player);
         Inventory inv = createMenu(holder, 36, m.tr("<aqua><bold>⚙ YunqiSentinel 配置向导</bold></aqua>", "<aqua><bold>⚙ Setup Wizard</bold></aqua>"));
         fillBorder(inv, Material.GRAY_STAINED_GLASS_PANE);
 
@@ -601,10 +626,10 @@ public final class SentinelGuiManager implements Listener {
                 m.tr(brakeOn ? "<red><bold>⚠ 实验性紧急熔断: 已启用</bold></red>" : "<green><bold>实验性紧急熔断: 已关闭(默认)</bold></green>",
                      brakeOn ? "<red><bold>⚠ Experimental Brake: ON</bold></red>" : "<green><bold>Experimental Brake: OFF (Default)</bold></green>"),
                 List.of(
-                        m.tr("<red>实验性功能警告：</red><gray>启用后将在高分炸服/刷实体时自动取消放置/生成，</gray>",
+                        m.tr("<red>实验性功能警告：</red><gray>启用后将在高分炸服/刷实体时拦截直接点火或生成，</gray>",
                              "<red>EXPERIMENTAL WARNING:</red> <gray>Cancels ongoing TNT/NPC storms</gray>"),
-                        m.tr("<gray>并临时软隔离行为人（含特权管理员）。</gray>",
-                             "<gray>and auto-quarantines offending actors (including OP/Admins).</gray>"),
+                        m.tr("<gray>默认只拦相关动作，账号隔离须另行开启。</gray>",
+                             "<gray>Account quarantine requires separate opt-in.</gray>"),
                         "",
                         m.tr("<gold>▶ 点击切换开关 (需 owner 权限)</gold>", "<gold>▶ Click to toggle (requires owner)</gold>")
                 )
@@ -672,7 +697,7 @@ public final class SentinelGuiManager implements Listener {
             }
             runtime.scheduler().runEntity(player, () -> {
                 if (!player.isOnline()) return;
-                SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_FORENSIC_INSPECTOR);
+                SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_FORENSIC_INSPECTOR, player);
                 Inventory inv = createMenu(holder, 54, m.tr("<gold><bold>🔍 附近取证记录 (" + records.size() + ")</bold></gold>", "<gold><bold>🔍 Nearby Forensics (" + records.size() + ")</bold></gold>"));
                 int slot = 0;
                 for (ForensicRecord rec : records) {
@@ -716,7 +741,7 @@ public final class SentinelGuiManager implements Listener {
     private void openReportsQueueGui(Player player) {
         Messages m = runtime.messages();
         List<LocalGovernanceStore.LocalReportEntry> entries = runtime.localStore().listReports(45);
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_REPORTS_QUEUE);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_REPORTS_QUEUE, player);
         Inventory inv = createMenu(holder, 54, m.tr("<yellow><bold>📋 举报与本地案件队列 (" + entries.size() + ")</bold></yellow>", "<yellow><bold>📋 Reports Queue (" + entries.size() + ")</bold></yellow>"));
 
         int slot = 0;
@@ -735,12 +760,12 @@ public final class SentinelGuiManager implements Listener {
             lore.add(mm(m.tr("<gray>同步状态:</gray> <aqua><del></aqua>", "<gray>Delivery:</gray> <aqua><del></aqua>"),
                     Messages.unparsed("del", m.labelDeliveryStatus(entry.deliveryStatus()))));
             if (rep.targetIsPrivileged()) {
-                lore.add(mm(m.tr("<gold><bold>⚠ 特权目标 (管理员/服主) — 不可本地驳回</bold></gold>",
-                        "<gold><bold>⚠ Privileged Target — local dismissal blocked</bold></gold>")));
+                lore.add(mm(m.tr("<gold>左键复核 · 特权目标不可本地驳回</gold>",
+                        "<gold>Left-click to review · Privileged target: no local dismissal</gold>")));
             } else {
                 lore.add(Component.empty());
-                lore.add(mm(m.tr("<green>左键: 本地确证</green> <dark_gray>|</dark_gray> <red>右键: 本地驳回</red>",
-                        "<green>Left-Click: Confirm</green> <dark_gray>|</dark_gray> <red>Right-Click: Dismiss</red>")));
+                lore.add(mm(m.tr("<green>左键: 复核</green> <dark_gray>|</dark_gray> <red>右键: 本地驳回</red>",
+                        "<green>Left-Click: Review</green> <dark_gray>|</dark_gray> <red>Right-Click: Dismiss</red>")));
             }
 
             setButton(inv, holder, slot++, makeItemComp(
@@ -759,22 +784,77 @@ public final class SentinelGuiManager implements Listener {
                     ));
                     return;
                 }
-                ReportStatus next = e.isRightClick() ? ReportStatus.REJECTED : ReportStatus.CONFIRMED;
-                runtime.localStore().updateLocalReportStatus(rep.reportId(), next, runtime.serverKeyId(), runtime.config().operatorClusterId());
-                player.sendMessage(m.success("案件 <id> 状态已更新为 <st>", "Report <id> updated to <st>",
-                        Messages.unparsed("id", rep.reportId()), Messages.unparsed("st", m.labelReportStatus(next))));
-                openReportsQueueGui(player);
+                if (e.getClick() == ClickType.RIGHT) {
+                    updateReport(player, entry, ReportStatus.REJECTED);
+                } else if (reviewable(player, entry)) {
+                    openReviewConfirmation(player, entry, e.getRawSlot());
+                } else {
+                    player.sendMessage(m.warn("目标、原因或案件状态不符合确证条件。", "Check the target, reason and case status."));
+                }
             });
         }
         setBackButton(inv, holder, 49, () -> openAdminControlCenter(player));
         openOnEntityScheduler(player, inv);
     }
 
+    static boolean canConfirm(ReportStatus status, String reason, UUID viewer, PlayerIdentity target) {
+        return (status == ReportStatus.OPEN || status == ReportStatus.UNDER_REVIEW
+                || status == ReportStatus.ESCALATED_STEWARD)
+                && YsCommand.validReason(reason) && YsCommand.otherPlayer(viewer, target);
+    }
+
+    private boolean reviewable(Player player, LocalGovernanceStore.LocalReportEntry entry) {
+        var report = entry.report();
+        return canConfirm(report.status(), report.reason(), player.getUniqueId(), report.target())
+                && report.target().equals(YsCommand.knownTarget(runtime, report.target().uuid()));
+    }
+
+    private void openReviewConfirmation(Player player, LocalGovernanceStore.LocalReportEntry entry, int sourceSlot) {
+        Messages m = runtime.messages();
+        var rep = entry.report();
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_REVIEW_CONFIRM, player);
+        Inventory inv = createMenu(holder, 27, m.tr("本地确证复核 · 30 秒", "Review local confirmation · 30s"));
+        long started = System.nanoTime();
+        int slot = sourceSlot == 15 ? 11 : 15;
+        setButton(inv, holder, slot, makeItemComp(Material.PAPER,
+                Component.text(m.tr("左键确证并记录本地事件", "Left-click to confirm and record a local incident")),
+                List.of(Component.text(rep.reportId()), Component.text(rep.target().username()),
+                        Component.text(rep.target().uuid()), Component.text(m.labelCategory(rep.category())),
+                        Component.text(rep.reason()))), e -> {
+            if (e.getClick() != ClickType.LEFT || holder.actions.remove(slot) == null) return;
+            if (System.nanoTime() - started >= YsCommand.CONFIRM_NANOS || !reviewable(player, entry)) {
+                player.sendMessage(m.warn("复核已过期或目标已变化。", "Review expired or target changed."));
+                return;
+            }
+            updateReport(player, entry, ReportStatus.CONFIRMED);
+        });
+        setBackButton(inv, holder, 22, () -> openReportsQueueGui(player));
+        openOnEntityScheduler(player, inv);
+    }
+
+    private void updateReport(Player player, LocalGovernanceStore.LocalReportEntry entry, ReportStatus next) {
+        Messages m = runtime.messages();
+        var rep = entry.report();
+        if (!YsCommand.canModerate(player.hasPermission("yunqisentinel.staff"), player.hasPermission("yunqisentinel.admin"))) {
+            player.sendMessage(m.noPermission());
+            return;
+        }
+        var store = runtime.localStore();
+        if (store.findReport(rep.reportId()).filter(entry::equals).isEmpty()
+                || store.updateLocalReportStatus(rep.reportId(), next, runtime.serverKeyId(), runtime.config().operatorClusterId()).isEmpty()) {
+            player.sendMessage(m.warn("案件已变化，请重新核对。", "Case changed. Review again."));
+        } else {
+            player.sendMessage(m.success("案件 <id> 状态已更新为 <st>", "Report <id> updated to <st>",
+                    Messages.unparsed("id", rep.reportId()), Messages.unparsed("st", m.labelReportStatus(next))));
+        }
+        openReportsQueueGui(player);
+    }
+
     private void openAnomalyShieldGui(Player player) {
         Messages m = runtime.messages();
         SentinelConfig cfg = runtime.config();
         List<AnomalyShieldService.AlertRecord> alerts = runtime.anomalyShield().recentAlerts(36);
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_ANOMALY_SHIELD);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_ANOMALY_SHIELD, player);
         Inventory inv = createMenu(holder, 54, m.tr("<red><bold>⚡ 行为异常盾与实验熔断</bold></red>", "<red><bold>⚡ Anomaly Shield</bold></red>"));
 
         int slot = 0;
@@ -848,7 +928,7 @@ public final class SentinelGuiManager implements Listener {
         DualStackIpIndex idx = ipSvc != null ? ipSvc.currentIndex() : DualStackIpIndex.empty();
         var pinnedSth = fed != null ? fed.sthPinStore().getPinned().orElse(null) : null;
 
-        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_FEDERATION_IPDB);
+        SentinelMenuHolder holder = new SentinelMenuHolder(MenuType.ADMIN_FEDERATION_IPDB, player);
         Inventory inv = createMenu(holder, 36, m.tr("<green><bold>🌐 联邦与离线 IPDB 状态</bold></green>", "<green><bold>🌐 Federation & IPDB</bold></green>"));
         fillBorder(inv, Material.GRAY_STAINED_GLASS_PANE);
 
@@ -1000,14 +1080,6 @@ public final class SentinelGuiManager implements Listener {
             stack.setItemMeta(skull);
         }
         return stack;
-    }
-
-    private static UUID tryParseUuid(String raw) {
-        try {
-            return UUID.fromString(raw);
-        } catch (IllegalArgumentException e) {
-            return new UUID(0L, 0L);
-        }
     }
 
     private static String formatBytes(long bytes) {

@@ -49,6 +49,10 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         Messages m = runtime.messages();
+        if (args.length > 0 && "appeal".equalsIgnoreCase(args[0])) {
+            handleAppeal(sender, args);
+            return true;
+        }
         if (!sender.hasPermission("yunqisentinel.report")) {
             sender.sendMessage(m.noPermission());
             return true;
@@ -73,10 +77,6 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
         }
         if ("here".equals(sub)) {
             handleReportHere(sender, args);
-            return true;
-        }
-        if ("appeal".equals(sub)) {
-            handleAppeal(sender, args);
             return true;
         }
         if ("submit".equals(sub)) {
@@ -174,6 +174,8 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
 
     private void submitReportAsync(CommandSender sender, String targetName, IncidentCategory cat, String reason) {
         Messages m = runtime.messages();
+        PlayerIdentity targetId = YsCommand.checkedTarget(runtime, sender, targetName, reason);
+        if (targetId == null) return;
         if (sender instanceof Player player) {
             long remainingSec = runtime.tryAcquireReportCooldownSeconds(player);
             if (remainingSec > 0L) {
@@ -201,17 +203,8 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
         final String fWorld = world;
         final Integer fx = x, fy = y, fz = z;
 
-        Player onlineTarget = Bukkit.getPlayerExact(targetName);
-        PlayerIdentity targetId = onlineTarget != null
-                ? runtime.resolveIdentity(onlineTarget.getUniqueId(), onlineTarget.getName())
-                : runtime.resolvePlayerByName(targetName);
-        boolean targetPrivileged = onlineTarget != null
-                ? runtime.isPrivileged(onlineTarget)
-                : runtime.isPrivilegedOffline(tryParseUuid(targetId.uuid()));
+        boolean targetPrivileged = runtime.isPrivilegedOffline(UUID.fromString(targetId.uuid()));
 
-        if (!(sender instanceof RemoteConsoleCommandSender)) {
-            sender.sendMessage(m.info("正在采集本地取证并签名提交...", "Collecting forensic evidence and signing bundle..."));
-        }
         runAsyncWithReplies(sender, () -> {
             SentinelPluginRuntime.ReportSubmissionResult res = runtime.submitReport(
                     reporterId, targetId, targetPrivileged, cat, reason, fWorld, fx, fy, fz
@@ -416,13 +409,5 @@ public final class ReportCommand implements CommandExecutor, TabCompleter {
 
     private static int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
-    }
-
-    private static UUID tryParseUuid(String raw) {
-        try {
-            return UUID.fromString(raw);
-        } catch (IllegalArgumentException e) {
-            return new UUID(0L, 0L);
-        }
     }
 }

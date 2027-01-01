@@ -26,7 +26,7 @@ commands:
     description: Report grief, abuse, or inspect nearby history
     aliases:
       - ysreport
-    permission: yunqisentinel.report
+    # ReportCommand checks appeal and report permissions independently.
     usage: /report [here [radius] [days]|<player> <reason...>|appeal <reportId> <appealToken> <statement...>]
 
 permissions:
